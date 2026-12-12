@@ -466,3 +466,102 @@ dialog * {
   font-size: 11px;
   color: #14796f;
 }
+#lighting {
+  position: fixed;
+  top: calc(var(--m) + var(--s) + 11px);
+  right: var(--m);
+  display: flex;
+  gap: 2px;
+  border-radius: 16px;
+  padding: 5px;
+  background: #fffffff7;
+  box-shadow: 0 3px 12px #15263533;
+  font-size: 15px;
+}
+#lighting button {
+  border-radius: 11px;
+  min-height: 32px;
+  padding: 0 0.7em;
+}
+#lighting button[aria-pressed="true"] {
+  color: white;
+  background: #009d8d;
+}
+#lighting button[data-mode="night"][aria-pressed="true"] {
+  background: #333975;
+}
+#lighting svg {
+  width: 1em;
+  fill: currentColor;
+  color: inherit;
+}
+#time > svg {
+  display: none;
+}
+[data-period="day"] #time > .lucide-sun,
+[data-period="dusk"] #time > .lucide-sunset,
+[data-period="night"] #time > .lucide-moon {
+  display: block;
+}
+#time > .lucide-sunset {
+  color: #f07532;
+  fill: none;
+}
+#time > .lucide-moon {
+  color: #404d94;
+  fill: #6a7acd;
+}
+@media (max-width: 940px) {
+  #lighting {
+    top: calc(var(--m) + 99px);
+    font-size: 13px;
+  }
+}
+@media (max-width: 580px) {
+  #lighting {
+    top: 98px;
+    font-size: 12px;
+    padding: 3px;
+  }
+  #lighting button {
+    min-height: 29px;
+    padding: 0 0.56em;
+  }
+}
+@media (max-width: 365px) {
+  #lighting button {
+    padding: 0 0.38em;
+  }
+  #lighting svg {
+    display: none;
+  }
+  .lite #goals:after {
+    display: none;
+  }
+}
+@media (max-height: 490px) and (min-width: 550px) {
+  #lighting {
+    top: calc(var(--m) + var(--s) + 6px);
+    font-size: 12px;
+  }
+  aside {
+    top: 45%;
+    flex-direction: row;
+  }
+  aside section {
+    flex-direction: row;
+  }
+  #plus {
+    border-bottom: 0;
+  }
+  aside button {
+    width: 34px;
+    height: 34px;
+  }
+}
+@media (max-height: 350px) and (min-width: 550px) {
+  aside {
+    top: 44%;
+    right: 155px;
+  }
+}

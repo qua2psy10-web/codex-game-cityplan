@@ -23,6 +23,15 @@ try {
   const read = () =>
     p.evaluate(() => JSON.parse(localStorage.getItem("minato-v1")));
   await click("#time button");
+  for (const mode of ["day", "dusk", "night"]) {
+    await click('[data-mode="' + mode + '"]');
+    await p.waitForFunction(
+      (mode) => document.body.dataset.period === mode,
+      mode,
+      { timeout: 60000 },
+    );
+  }
+  assert.equal((await read()).light, "night");
   await click("nav button:nth-child(3)");
   await p.mouse.click(255, 375);
   let s = await read();
@@ -31,6 +40,10 @@ try {
   await p.reload();
   await click("#time button");
   assert.equal(await p.textContent("#money"), "47,700");
+  assert.equal(
+    await p.getAttribute('[data-mode="night"]', "aria-pressed"),
+    "true",
+  );
   await click("nav button:last-child");
   await p.mouse.click(255, 375);
   assert.equal((await read()).money, 48100);
@@ -45,6 +58,8 @@ try {
   await p.setViewportSize({ width: 390, height: 844 });
   await p.waitForTimeout(1900);
   assert.equal(await p.locator("nav").isVisible(), true);
+  await click('[data-mode="auto"]');
+  assert.equal((await read()).light, "auto");
   for (const i of [1, 2, 3, 1]) {
     await click("#goals");
     await click("article .spot:nth-of-type(" + i + ")");
@@ -66,6 +81,8 @@ try {
     const old = JSON.parse(localStorage["minato-v1"]);
     delete old.awards;
     delete old.visits;
+    delete old.light;
+    delete old.phase;
     old.pop = 1200;
     localStorage["minato-v1"] = JSON.stringify(old);
   });

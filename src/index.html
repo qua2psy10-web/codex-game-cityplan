@@ -41,7 +41,8 @@
         ><i data-lucide="smile"></i><span id="happy"></span>
       </button>
       <section id="time">
-        <i data-lucide="sun"></i><span id="date"></span><b></b>
+        <i data-lucide="sun"></i><i data-lucide="sunset"></i
+        ><i data-lucide="moon"></i><span id="date"></span><b></b>
         <button title="一時停止"><i data-lucide="pause"></i></button
         ><button title="再生"><i data-lucide="play"></i></button
         ><button title="3倍速"><i data-lucide="fast-forward"></i></button>
@@ -50,6 +51,12 @@
     </header>
     <button id="goals"><i data-lucide="trophy"></i><span></span></button>
     <div id="guide"><span></span><strong></strong></div>
+    <div id="lighting" role="group" aria-label="時間帯">
+      <button data-mode="auto">自動</button>
+      <button data-mode="day">昼</button>
+      <button data-mode="dusk">夕方</button>
+      <button data-mode="night"><i data-lucide="moon"></i>夜</button>
+    </div>
     <aside>
       <section>
         <button title="拡大" id="plus"><i data-lucide="plus"></i></button

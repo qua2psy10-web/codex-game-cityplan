@@ -1,3 +1,4 @@
+import { cityLights, lightLevels } from "./lighting";
 import { drawMap } from "./map";
 import { harbor, spots } from "./harbor";
 import "./style.css";
@@ -11,6 +12,8 @@ import {
   Users,
   Smile,
   Sun,
+  Moon,
+  Sunset,
   Pause,
   Play,
   FastForward,
@@ -58,7 +61,8 @@ Object.assign(sun.shadow.camera, {
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.normalBias = 0.045;
 sun.shadow.bias = -0.00018;
-scene.add(sun, new T.HemisphereLight(0xfffaff, 0xffe4f3, 1.86));
+const hemi = new T.HemisphereLight(0xfffaff, 0xffe4f3, 1.86);
+scene.add(sun, hemi);
 const names = ["選択", "道路", "住宅", "商業", "オフィス", "公園", "撤去"],
   cost = [0, 100, 800, 1200, 2000, 500, 0];
 const tools = names.map((n, i) => {
@@ -115,6 +119,8 @@ createIcons({
     Users,
     Smile,
     Sun,
+    Moon,
+    Sunset,
     Pause,
     Play,
     FastForward,
@@ -168,6 +174,22 @@ let state = initial();
 try {
   state = JSON.parse(localStorage.getItem(key)) || state;
 } catch {}
+state.light ??= "auto";
+state.phase ??= 8;
+const lighting = renderer ? cityLights(scene, sun, hemi) : null;
+function switchMode(mode) {
+  state.light = mode;
+  for (const button of document.querySelectorAll("#lighting button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+  }
+}
+switchMode(state.light);
+for (const button of document.querySelectorAll("#lighting button")) {
+  button.onclick = () => {
+    switchMode(button.dataset.mode);
+    save();
+  };
+}
 state.visits ??= [];
 state.awards ??= [];
 let destination = 0;
@@ -450,6 +472,7 @@ function rebuild() {
   for (const chunk of chunks)
     chunk.children.length && world.add(...chunk.children.slice());
   scene.add(world);
+  lighting.streets(roads, links);
   renderer.shadowMap.needsUpdate = true;
   for (const c of cars) scene.remove(c);
   cars = [];
@@ -697,7 +720,11 @@ for (let i of [-1, 1]) {
   avatar.add(leg);
   legs.push(leg);
 }
-avatar.traverse((o) => (o.castShadow = false));
+const avatarMaterial = avatar.children[0].material.clone();
+avatar.traverse((o) => {
+  o.castShadow = false;
+  if (o.isMesh) o.material = avatarMaterial;
+});
 avatar.visible = false;
 scene.add(avatar);
 function clear(x, z) {
@@ -881,6 +908,7 @@ function frame(now) {
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.12));
   last = now;
   if (!dialog.open) {
+    if (state.light === "auto") state.phase = (state.phase + dt * speed) % 120;
     dayTime += dt * speed;
     if (dayTime >= 12) {
       dayTime -= 12;
@@ -900,8 +928,16 @@ function frame(now) {
     if (gl.clientWaitSync(pendingFrame, 0, 0) === gl.TIMEOUT_EXPIRED) return;
     gl.deleteSync(pendingFrame);
   }
+  const level = lightLevels(state);
+  const period =
+    level.dark > 0.45 ? "night" : level.sunset > 0.45 ? "dusk" : "day";
+  if (document.body.dataset.period !== period)
+    document.body.dataset.period = period;
+  lighting?.update(level, eye, walking);
+  avatarMaterial.color.setScalar(1 + 1.6 * level.dark);
   if (map) {
     drawMap(map, {
+      level,
       at,
       links,
       focus: walking ? avatar.position : focus,

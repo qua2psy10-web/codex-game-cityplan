@@ -1,3 +1,4 @@
+import { litMaterial } from "./lighting";
 import * as T from "three";
 const geometries = [
   new T.BoxGeometry(),
@@ -25,17 +26,22 @@ export function rand() {
   return seed / 4294967296;
 }
 const choose = (a) => a[Math.floor(rand() * a.length)];
-export function box(x, y, z, w, h, d, c, k = 0, rz = 0, ry = 0) {
+export function box(x, y, z, w, h, d, c, k = 0, rz = 0, ry = 0, glow = 0) {
   obj.position.set(X + x, y, Z + z);
   obj.rotation.set(0, ry, rz);
   obj.scale.set(w, h, d);
   obj.updateMatrix();
-  (batches[k] ??= []).push([obj.matrix.clone(), new T.Color(c)]);
+  (batches[[k, glow]] ??= []).push([obj.matrix.clone(), new T.Color(c)]);
 }
 export function finish() {
   const group = new T.Group();
-  for (const [k, items] of Object.entries(batches)) {
-    const mesh = new T.InstancedMesh(geometries[k], material, items.length);
+  for (const [key, items] of Object.entries(batches)) {
+    const [k, glow] = key.split(",").map(Number);
+    const mesh = new T.InstancedMesh(
+      geometries[k],
+      litMaterial(material, glow),
+      items.length,
+    );
     items.forEach(([m, c], i) => {
       mesh.setMatrixAt(i, m);
       mesh.setColorAt(i, c);
@@ -96,8 +102,39 @@ function flowers(x, z) {
 }
 function windows(h, width = 5.9) {
   for (let i of [-1, 1]) {
-    box(0, h, (i * width) / 2, width * 0.81, 1.55, 0.13, glass);
-    box((i * width) / 2, h, 0, 0.13, 1.55, width * 0.81, glass);
+    // Stable occupancy per pane, independent of the terrain generator.
+    for (let pane = 0; pane < 4; pane++) {
+      const offset = (pane - 1.5) * width * 0.2025;
+      const seed = X * 3 + Z * 7 + Math.round(h * 10) + pane * 13 + i;
+      const tint = (n) =>
+        Math.abs(n) % 7 < 2 ? 0 : Math.abs(n) % 3 === 0 ? 0xffca73 : 0xffe6ac;
+      box(
+        offset,
+        h,
+        (i * width) / 2,
+        width * 0.2025,
+        1.55,
+        0.13,
+        glass,
+        0,
+        0,
+        0,
+        tint(seed),
+      );
+      box(
+        (i * width) / 2,
+        h,
+        offset,
+        0.13,
+        1.55,
+        width * 0.2025,
+        glass,
+        0,
+        0,
+        0,
+        tint(seed + 4),
+      );
+    }
     for (let j of [-1, 0, 1]) {
       box(j * width * 0.21, h, (i * width) / 2, 0.16, 1.63, 0.18, white);
       box((i * width) / 2, h, j * width * 0.21, 0.18, 1.63, 0.16, white);
@@ -182,7 +219,7 @@ export function building(type) {
     }
     if (type === 3) {
       const c = choose([0xe53632, 0xf49515, 0x00957b, 0xf25148]);
-      box(0, 1.4, 3.55, 6.4, 2.34, 0.16, 0xffbb4b);
+      box(0, 1.4, 3.55, 6.4, 2.34, 0.16, 0xffbb4b, 0, 0, 0, 0xffbc52);
       for (let i = -3; i <= 3; i++) box(i, 1.43, 3.67, 0.11, 2.6, 0.1, wood);
       for (let i = -5; i <= 5; i++) {
         box(i * 0.64, 2.89, 4, 0.64, 0.24, 1.74, i % 2 ? c : white, 0, 0, 0);
@@ -239,6 +276,7 @@ export function road(links, bridge = false) {
     box(-4.3, 2, -4.3, 0.15, 4, 0.15, iron);
     box(-3.85, 4, -4.3, 1.1, 0.17, 0.2, iron);
     box(-3.34, 3.96, -4.3, 0.75, 0.27, 0.43, iron);
+    box(-3.34, 3.8, -4.3, 0.7, 0.13, 0.4, white, 0, 0, 0, 0xffecaa);
   }
 }
 export function car(c) {
@@ -257,6 +295,10 @@ export function car(c) {
         0.25,
         0.05,
         j === 1 ? white : 0xe43226,
+        0,
+        0,
+        0,
+        j === 1 ? 0xfff6ce : 0xff2915,
       );
     }
   }

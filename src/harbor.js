@@ -15,7 +15,19 @@ function pier() {
   for (const side of [-1, 1]) {
     for (let i = 0; i < 6; i++) {
       box(side * 5.8, -0.55, 55.5 + i * 3, 0.32, 3.5, 0.32, navy, 2);
-      box(side * 5.8, 1.23, 55.5 + i * 3, 0.4, 0.18, 0.4, white, 2);
+      box(
+        side * 5.8,
+        1.23,
+        55.5 + i * 3,
+        0.4,
+        0.18,
+        0.4,
+        white,
+        2,
+        0,
+        0,
+        0xffcb69,
+      );
     }
     box(side * 5.8, 1, 63, 0.16, 0.16, 16, white);
     box(side * 5.8, 0.55, 63, 0.12, 0.12, 16, white);
@@ -30,7 +42,7 @@ function lighthouse() {
   }
   box(0, 1.5, 63.55, 1.55, 3, 0.3, navy);
   box(0, 14.2, 66, 5, 0.45, 5, white, 2);
-  box(0, 15.7, 66, 2.9, 2.65, 2.9, yellow, 2);
+  box(0, 15.7, 66, 2.9, 2.65, 2.9, yellow, 2, 0, 0, 0xffeb96);
   for (let i = 0; i < 10; i++) {
     const a = (i * Math.PI) / 5;
     box(
@@ -112,6 +124,8 @@ export function harbor(scene) {
         white,
         0,
         a,
+        0,
+        0x6adeff,
       );
       box(
         Math.cos(b) * r * Math.cos(Math.PI / n),
@@ -123,17 +137,19 @@ export function harbor(scene) {
         red,
         0,
         b + Math.PI / 2,
+        0,
+        0xff487b,
       );
     }
   }
-  box(0, 0, 0, 3, 3, 5, yellow, 1);
+  box(0, 0, 0, 3, 3, 5, yellow, 1, 0, 0, 0xffeb96);
   const wheel = finish();
   wheel.position.set(0, 12, 66);
   scene.add(wheel);
   for (let i = 0; i < n; i++) {
     const c = [red, yellow, 0x009f94, 0x319eef][i % 4];
     box(0, -1.45, 0, 2.2, 1, 2.2, c);
-    box(0, -0.55, 0, 1.98, 1.15, 1.98, navy);
+    box(0, -0.55, 0, 1.98, 1.15, 1.98, navy, 0, 0, 0, 0xffca73);
     box(0, 0.05, 0, 2.25, 0.32, 2.25, c);
     const cabin = finish();
     scene.add(cabin);

@@ -2,7 +2,7 @@
 // Match the orthographic camera so that building and picking use the same grid.
 export function drawMap(
   ctx,
-  { at, links, focus, span, yaw, avatar, cars, marker, walking, spots },
+  { level, at, links, focus, span, yaw, avatar, cars, marker, walking, spots },
 ) {
   const { width: w, height: h } = ctx.canvas;
   const scale = h / span,
@@ -132,4 +132,44 @@ export function drawMap(
       rect(-0.6, 0.8, 1.2, 0.8, blue);
     }
   }
+
+  ctx.resetTransform();
+  const { sunset, dark, lights } = level;
+  ctx.globalAlpha = sunset * 0.28 * (1 - dark);
+  rect(0, 0, w, h, "#f56834");
+  ctx.globalAlpha = dark * 0.72;
+  rect(0, 0, w, h, "#061346");
+  ctx.globalAlpha = 1;
+  if (!lights) return;
+  ctx.globalAlpha = lights;
+  for (const [x, y, t] of objects) {
+    ctx.setTransform(scale, 0, 0, scale, x, y);
+    if (t >= 2 && t <= 4) {
+      for (let j = 0; j < (t === 4 ? 4 : 2); j++)
+        for (let i = 0; i < 4; i++)
+          if ((i + 2 * j + t) % 5 !== 0)
+            rect(-2.5 + i * 1.2, -1.7 - j * 2, 1, 0.88, "#ffda81");
+    } else if (t === 6) circle(0, -11, 1.5, "#fff892");
+    else if (t === 7)
+      for (let i = 0; i < 12; i++)
+        circle(
+          5 * Math.cos((i * Math.PI) / 6),
+          -6 + 5 * Math.sin((i * Math.PI) / 6),
+          0.72,
+          i % 2 ? "#ff6ba4" : "#68e8ff",
+        );
+    else if (t === 9) circle(0, 0, 1.1, "#ff6633");
+  }
+  ctx.resetTransform();
+  for (let x = -10; x <= 10; x++)
+    for (let z = -10; z <= 5; z++) {
+      if (at(x, z) !== 1 || links(x, z).filter(Boolean).length < 3) continue;
+      const [a, b] = project(x * 10 - 3, z * 10 - 3);
+      const g = ctx.createRadialGradient(a, b, 0, a, b, 5 * scale);
+      g.addColorStop(0, "#fff9ab");
+      g.addColorStop(0.2, "#ffb83188");
+      g.addColorStop(1, "#ffb83100");
+      circle(a, b, 5 * scale, g);
+    }
+  ctx.globalAlpha = 1;
 }
