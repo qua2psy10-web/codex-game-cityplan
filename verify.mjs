@@ -7,13 +7,18 @@ const b = await chromium.launch({
   executablePath: existsSync("/usr/bin/chromium")
     ? "/usr/bin/chromium"
     : undefined,
-  args: ["--no-sandbox", "--enable-unsafe-swiftshader"],
+  args: [
+    "--no-sandbox",
+    process.env.LITE ? "--disable-webgl" : "--enable-unsafe-swiftshader",
+  ],
 });
 try {
   const p = await b.newPage({ viewport: { width: 960, height: 600 } });
   const errors = [];
   p.on("pageerror", (e) => errors.push(e));
   await p.goto(server.resolvedUrls.local[0]);
+  await p.waitForSelector("#startup", { state: "detached", timeout: 60000 });
+  assert.equal(await p.locator("body.lite").count(), process.env.LITE ? 1 : 0);
   const click = (s) => p.evaluate((s) => document.querySelector(s).click(), s);
   const read = () =>
     p.evaluate(() => JSON.parse(localStorage.getItem("minato-v1")));

@@ -454,3 +454,15 @@ dialog * {
     top: 141px;
   }
 }
+.symbol {
+  font: bold clamp(22px, 4vw, 52px) sans-serif;
+  color: #16766b;
+}
+.active .symbol {
+  color: white;
+}
+.lite #goals:after {
+  content: "軽量版";
+  font-size: 11px;
+  color: #14796f;
+}

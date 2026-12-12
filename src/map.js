@@ -1,0 +1,135 @@
+// A small Canvas 2D renderer for browsers without WebGL 2.
+// Match the orthographic camera so that building and picking use the same grid.
+export function drawMap(
+  ctx,
+  { at, links, focus, span, yaw, avatar, cars, marker, walking, spots },
+) {
+  const { width: w, height: h } = ctx.canvas;
+  const scale = h / span,
+    c = Math.cos(yaw),
+    s = Math.sin(yaw),
+    tilt = 110 / Math.hypot(110, 154);
+  const project = (x, z) => [
+    (c * (x - focus.x) - s * (z - focus.z)) * scale + w / 2,
+    (s * (x - focus.x) + c * (z - focus.z)) * scale * tilt + h / 2,
+  ];
+  const rect = (x, y, a, b, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, a, b);
+  };
+  const circle = (x, y, r, color) => {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 2 * Math.PI);
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
+  ctx.resetTransform();
+  rect(0, 0, w, h, "#3cbfd1");
+  ctx.setTransform(
+    scale * c,
+    scale * s * tilt,
+    -scale * s,
+    scale * c * tilt,
+    ...project(0, 0),
+  );
+  const objects = [];
+  for (let x = -10; x <= 10; x++)
+    for (let z = -10; z <= 5; z++) {
+      const t = at(x, z);
+      if (x === 4 && !t) continue;
+      const X = x * 10,
+        Z = z * 10;
+      rect(
+        X - 5,
+        Z - 5,
+        10.1,
+        10.1,
+        t === 1
+          ? "#646e7e"
+          : t === 3 || t === 4
+            ? "#ddd9c6"
+            : (x + z) % 2
+              ? "#9aca61"
+              : "#a6d36b",
+      );
+      if (t === 1) {
+        const [down, right, up, left] = links(x, z);
+        for (const k of [-4, 0, 4]) {
+          if (up || down) rect(X - 0.11, Z + k - 1, 0.22, 2, "white");
+          if (left || right) rect(X + k - 1, Z - 0.11, 2, 0.22, "white");
+        }
+      } else objects.push([...project(X, Z), t]);
+    }
+  for (const { x } of spots) {
+    rect(x - 6, 55, 12, 16, "#dca76d");
+    objects.push([...project(x, 66), x < 0 ? 6 : x === 0 ? 7 : 8]);
+  }
+  for (const { position: p } of cars) rect(p.x - 1, p.z - 1, 2, 2, "#ffca36");
+  if (marker.visible)
+    rect(marker.position.x - 5, marker.position.z - 5, 10, 10, "#06fff677");
+  if (walking)
+    objects.push([...project(avatar.position.x, avatar.position.z), 9]);
+  for (const [x, y, t] of objects.sort((a, b) => a[1] - b[1])) {
+    if (
+      x < -15 * scale ||
+      x > w + 15 * scale ||
+      y < -10 * scale ||
+      y > h + 20 * scale
+    )
+      continue;
+    ctx.setTransform(scale, 0, 0, scale, x, y);
+    const blue = "#446481",
+      white = "#fff9e7",
+      red = "#e65038";
+    rect(-3, 0, 6, 0.85, "#33553744");
+    if (t === 0 || t === 5) {
+      for (const k of t ? [-2, 2] : [0]) {
+        rect(k - 0.3, -3, 0.6, 3, "#895939");
+        circle(k, -3, 1.9, t ? "#268356" : "#60aa38");
+        circle(k - 0.4, -3.7, 1.45, t ? "#ffaad0" : "#7ac843");
+      }
+    } else if (t <= 4) {
+      const n = t === 4 ? 4 : 2;
+      rect(-3, -n * 2, 6, n * 2, white);
+      rect(2, -n * 2, 1, n * 2, "#ddd0b7");
+      for (let i = 0; i < n; i++) rect(-2.5, -1.7 - i * 2, 4.8, 1, blue);
+      if (t === 2) {
+        ctx.beginPath();
+        ctx.moveTo(-3.7, -4);
+        ctx.lineTo(0, -6);
+        ctx.lineTo(3.7, -4);
+        ctx.fillStyle = red;
+        ctx.fill();
+      }
+      if (t === 3)
+        for (let i = 0; i < 7; i++)
+          rect(i - 3.5, -2, 1, 1, i % 2 ? white : red);
+    } else if (t === 6) {
+      for (let i = 0; i < 5; i++)
+        rect(-1.8, -i * 2 - 2, 3.6, 2, i % 2 ? red : white);
+      circle(0, -11, 1.7, red);
+    } else if (t === 7) {
+      rect(-0.45, -7, 0.9, 7, blue);
+      ctx.beginPath();
+      ctx.arc(0, -6, 5, 0, Math.PI * 2);
+      ctx.strokeStyle = white;
+      ctx.lineWidth = 0.45;
+      ctx.stroke();
+      for (let i = 0; i < 12; i++)
+        circle(
+          5 * Math.cos((i * Math.PI) / 6),
+          -6 + 5 * Math.sin((i * Math.PI) / 6),
+          0.8,
+          i % 2 ? red : blue,
+        );
+    } else if (t === 8) {
+      rect(-3, -1, 6, 1, blue);
+      for (let i = 0; i < 12; i++)
+        rect(-0.4, -2 - i * 0.52, 4 - i * 0.31, 0.57, white);
+    } else if (t === 9) {
+      circle(0, 0, 1.45, white);
+      circle(0, 0, 1.14, red);
+      rect(-0.6, 0.8, 1.2, 0.8, blue);
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { drawMap } from "./map";
 import { harbor, spots } from "./harbor";
 import "./style.css";
 import * as T from "three";
@@ -24,15 +25,22 @@ import { box, tree, origin, finish, rand, road, building, car } from "./models";
 const $ = (s) => document.querySelector(s),
   canvas = $("#world"),
   dialog = $("dialog");
-const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
-const gl = renderer.getContext(),
-  debug = gl.getExtension("WEBGL_debug_renderer_info");
+const gl = canvas.getContext("webgl2", { antialias: true, alpha: true });
+const renderer = gl
+  ? new T.WebGLRenderer({ canvas, context: gl, alpha: true })
+  : null;
+const map = renderer ? null : canvas.getContext("2d");
+const debug = gl?.getExtension("WEBGL_debug_renderer_info");
 const software =
   debug &&
   /swiftshader|llvmpipe/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = T.PCFSoftShadowMap;
-renderer.shadowMap.autoUpdate = false;
+if (renderer) {
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+} else {
+  document.body.classList.add("lite");
+}
 const scene = new T.Scene(),
   cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 600),
   eye = new T.PerspectiveCamera(62, 1, 0.08, 290);
@@ -56,7 +64,7 @@ const names = ["選択", "道路", "住宅", "商業", "オフィス", "公園",
 const tools = names.map((n, i) => {
   let b = document.createElement("button");
   let icon = '<i data-lucide="mouse-pointer-2"></i>';
-  if (i) {
+  if (i && renderer) {
     origin(0, 0);
     if (i === 1) road([true, false, true, false]);
     else if (i === 6) {
@@ -87,6 +95,11 @@ const tools = names.map((n, i) => {
     scene.remove(model);
     model.children.forEach((m) => m.dispose());
   }
+  if (i && !renderer)
+    icon =
+      '<span class="symbol">' +
+      ["", "▥", "⌂", "▤", "▦", "♣", "×"][i] +
+      "</span>";
   b.innerHTML = icon + n;
   b.onclick = () => select(i);
   $("nav").append(b);
@@ -322,6 +335,13 @@ function stats() {
     date.getUTCMonth() + 1 + "月" + date.getUTCDate() + "日";
 }
 function rebuild() {
+  if (map) {
+    roads = Object.entries(state.tiles)
+      .filter(([, t]) => t === 1)
+      .map(([p]) => p.split(",").map(Number));
+    stats();
+    return;
+  }
   if (world) {
     scene.remove(world);
     world.children.forEach((m) => m.dispose());
@@ -487,8 +507,13 @@ const marker = new T.Mesh(
 scene.add(marker);
 marker.visible = false;
 function resize() {
-  renderer.setPixelRatio(Math.min(devicePixelRatio, software ? 0.85 : 1.65));
-  renderer.setSize(innerWidth, innerHeight, false);
+  if (renderer) {
+    renderer.setPixelRatio(Math.min(devicePixelRatio, software ? 0.85 : 1.65));
+    renderer.setSize(innerWidth, innerHeight, false);
+  } else {
+    canvas.width = innerWidth;
+    canvas.height = innerHeight;
+  }
   eye.aspect = innerWidth / innerHeight;
   eye.updateProjectionMatrix();
   span = Math.max(76, (eye.aspect < 0.8 ? 77 : 108) / eye.aspect) / zoom;
@@ -852,7 +877,7 @@ $("#settings").onclick = () => {
 // Keep the input loop responsive when the software renderer is busy.
 let pendingFrame;
 let last = performance.now();
-renderer.setAnimationLoop((now) => {
+function frame(now) {
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.12));
   last = now;
   if (!dialog.open) {
@@ -875,9 +900,30 @@ renderer.setAnimationLoop((now) => {
     if (gl.clientWaitSync(pendingFrame, 0, 0) === gl.TIMEOUT_EXPIRED) return;
     gl.deleteSync(pendingFrame);
   }
-  renderer.render(scene, walking ? eye : cam);
+  if (map) {
+    drawMap(map, {
+      at,
+      links,
+      focus: walking ? avatar.position : focus,
+      span: walking ? 48 : span,
+      yaw: walking ? angle : yaw,
+      avatar,
+      cars,
+      marker,
+      walking,
+      spots,
+    });
+  } else renderer.render(scene, walking ? eye : cam);
+  document.getElementById("startup")?.remove();
+
   if (software) {
     pendingFrame = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
   }
-});
+}
+if (renderer) renderer.setAnimationLoop(frame);
+else
+  requestAnimationFrame(function tick(now) {
+    frame(now);
+    requestAnimationFrame(tick);
+  });
