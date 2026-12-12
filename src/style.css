@@ -594,3 +594,120 @@ nav button {
     font-size: 12px;
   }
 }
+#locals,
+#talk {
+  position: fixed;
+  left: var(--m);
+  top: calc(var(--m) + var(--s) + 62px);
+  border-radius: 16px;
+  padding: 9px 15px;
+  font-size: 16px;
+  background: #fffffff7;
+  box-shadow: 0 3px 12px #15263533;
+}
+#locals svg {
+  color: #118e86;
+}
+#talk[hidden],
+body:not(.walking) #talk,
+.walking #locals,
+.riding #locals {
+  display: none;
+}
+#talk {
+  top: auto;
+  bottom: 90px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #047f73;
+  color: white;
+  border: 3px solid white;
+  white-space: nowrap;
+}
+.personName {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+div.personName {
+  font-size: 22px;
+}
+.personName > span {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+}
+.speech {
+  padding: 16px;
+  background: #eef6f5;
+  border-radius: 14px;
+  line-height: 1.8;
+}
+article .local {
+  font-size: 14px;
+  gap: 12px;
+}
+#bye {
+  justify-content: center;
+}
+@media (max-width: 940px) {
+  #locals {
+    top: calc(var(--m) + 149px);
+    font-size: 13px;
+  }
+  #talk {
+    bottom: 148px;
+  }
+}
+@media (max-width: 580px) {
+  #locals {
+    top: 141px;
+    padding: 8px 11px;
+  }
+  #talk {
+    font-size: 14px;
+  }
+  article .local {
+    font-size: 12px;
+    gap: 5px;
+  }
+}
+dialog:has(.speech) {
+  margin: auto auto 16px;
+  width: min(520px, 96vw);
+  max-width: 96vw;
+  padding: 16px;
+}
+dialog:has(.speech)::backdrop {
+  background: linear-gradient(transparent 48%, #182d4459);
+}
+article:has(.speech) {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 10px;
+}
+article:has(.speech) small {
+  align-self: center;
+  text-align: right;
+  padding-right: 50px;
+}
+article:has(.speech) button {
+  margin: 0;
+}
+article:has(.speech) .speech {
+  grid-column: 1/-1;
+  margin: 0;
+  padding: 10px 14px;
+}
+article:has(.speech) #bye {
+  grid-column: 2;
+}
+@media (max-width: 520px) {
+  dialog:has(.speech) {
+    font-size: 14px;
+  }
+  article:has(.speech) small {
+    grid-column: 1/-1;
+    text-align: left;
+  }
+}

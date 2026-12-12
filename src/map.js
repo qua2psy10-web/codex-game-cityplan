@@ -4,6 +4,7 @@ import { lineAt, trainPosition } from "./rail";
 export function drawMap(
   ctx,
   {
+    people,
     lines,
     startStation,
     level,
@@ -180,6 +181,14 @@ export function drawMap(
   ctx.globalAlpha = dark * 0.72;
   rect(0, 0, w, h, "#061346");
   ctx.globalAlpha = 1;
+  for (const p of people) {
+    if (!p.visible) continue;
+    const [x, y] = project(p.x, p.z);
+    const r = Math.max(1.9, scale * (p.child ? 0.38 : 0.54));
+    circle(x, y, r * 1.12, "#243344");
+    circle(x, y, r, "#" + p.color.toString(16).padStart(6, "0"));
+    circle(x, y - r * 0.95, r * 0.73, "#ffcf98");
+  }
   if (!lights) return;
   for (const line of lines) {
     const { x, z } = trainPosition(line);

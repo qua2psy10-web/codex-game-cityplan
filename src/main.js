@@ -1,3 +1,5 @@
+import { residents, advance, conversation } from "./residents";
+import { pedestrians } from "./pedestrians";
 import {
   railway,
   carriage,
@@ -202,6 +204,9 @@ const railIncome = () =>
   state.lines.reduce((sum, line) => sum + fares(line, state.tiles), 0);
 state.light ??= "auto";
 state.phase ??= 8;
+state.lifeTime ??= 0;
+let people = [];
+const drawPeople = renderer ? pedestrians(scene) : null;
 const lighting = renderer ? cityLights(scene, sun, hemi) : null;
 function switchMode(mode) {
   state.light = mode;
@@ -386,7 +391,12 @@ function stats() {
   $("#date").textContent =
     date.getUTCMonth() + 1 + "月" + date.getUTCDate() + "日";
 }
+function populate() {
+  people = residents(state);
+  advance(people, state);
+}
 function rebuild() {
+  populate();
   trains.sync(state.lines);
   trains.step(state.lines, 0);
   if (map) {
@@ -1013,10 +1023,123 @@ function walk() {
   keys = {};
   drag = null;
 }
+let nearby = null;
+const talkButton = $("#talk");
+function nearbyResident() {
+  let best = 4.6,
+    person = null;
+  if (walking)
+    for (const p of people) {
+      if (!p.visible) continue;
+      const d = Math.hypot(p.x - avatar.position.x, p.z - avatar.position.z);
+      if (d < best) {
+        best = d;
+        person = p;
+      }
+    }
+  if (person !== nearby) {
+    nearby = person;
+    talkButton.hidden = !person;
+    if (person) talkButton.textContent = person.name + " と話す";
+  }
+}
+function chat(person) {
+  if (!person) return;
+  const [line, comment] = conversation(person, state, happy);
+  person.angle = Math.atan2(
+    avatar.position.x - person.x,
+    avatar.position.z - person.z,
+  );
+  person.step = 0;
+  angle = person.angle + 0.48;
+  pitch = 0.27;
+  avatar.rotation.y = person.angle;
+  move(0);
+  show(
+    '<div class="personName"><span style="background:#' +
+      person.color.toString(16).padStart(6, "0") +
+      '"></span>' +
+      person.name +
+      "</div><small>" +
+      person.status +
+      '</small><p class="speech">' +
+      line +
+      '</p><button id="ask">街の暮らしはどう？</button><button id="bye" class="spot">またね</button>',
+  );
+  $("#ask").onclick = () => {
+    $(".speech").textContent = comment;
+    $("#ask").remove();
+  };
+  $("#bye").onclick = () => dialog.close();
+}
+talkButton.onclick = () => chat(nearby);
+function meet(person) {
+  if (riding) leaveTrain();
+  if (!walking) walk();
+  // Prefer a sidewalk with room for the camera over standing in traffic.
+  let best = -Infinity;
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    const x = person.x + Math.sin(a) * 3,
+      z = person.z + Math.cos(a) * 3;
+    if (!clear(x, z) || !clear((x + person.x) / 2, (z + person.z) / 2))
+      continue;
+    const u = Math.round(x / 10),
+      v = Math.round(z / 10);
+    const pavement =
+      at(u, v) === 1 &&
+      Math.max(Math.abs(x - u * 10), Math.abs(z - v * 10)) >= 3.65;
+    let score = pavement ? 5 : at(u, v) === 1 ? 0 : 2;
+    for (let d = 1; d <= 6; d++) {
+      if (!clear(x + d * Math.sin(a + 0.48), z + d * Math.cos(a + 0.48))) break;
+      score++;
+    }
+    if (score > best) {
+      best = score;
+      avatar.position.set(x, 0, z);
+    }
+  }
+  nearbyResident();
+  dialog.close();
+  chat(person);
+}
+$("#locals").onclick = () => {
+  const outside = people.filter((p) => p.visible);
+  const groups = new Map();
+  for (const p of outside) if (!groups.has(p.status)) groups.set(p.status, p);
+  const selected = [...groups.values()];
+  const intro = outside.length
+    ? "名前を選ぶと、その人のそばに移動して話せます。"
+    : people.length
+      ? "今はみんな屋内にいます。時間を進めてみましょう。"
+      : "道路沿いに住宅を建てると、住民が外出します。";
+  show(
+    "<h2>住民の生活</h2><p>" +
+      intro +
+      "</p>" +
+      selected
+        .map(
+          (p) =>
+            '<button class="spot local"><span class="personName"><span style="background:#' +
+            p.color.toString(16).padStart(6, "0") +
+            '"></span>' +
+            p.name +
+            "</span>" +
+            p.status +
+            " ›</button>",
+        )
+        .join(""),
+  );
+  document
+    .querySelectorAll(".local")
+    .forEach((b, i) => (b.onclick = () => meet(selected[i])));
+};
+
 $("#walk").onclick = walk;
 window.onkeydown = (e) => {
   if (dialog.open) return;
   keys[e.code] = true;
+  if (e.code === "KeyE" && nearby && walking && !e.repeat) chat(nearby);
   if (e.code === "Escape") walking || riding ? walk() : select(0);
 };
 window.onkeyup = (e) => delete keys[e.code];
@@ -1153,17 +1276,22 @@ function frame(now) {
   last = now;
   if (!dialog.open) {
     if (state.light === "auto") state.phase = (state.phase + dt * speed) % 120;
+    state.lifeTime += dt * speed;
     dayTime += dt * speed;
     if (dayTime >= 12) {
       dayTime -= 12;
       state.day++;
       state.money = Math.max(0, state.money + income);
+      const previousCount = Math.ceil(state.pop / 12);
       state.pop +=
         Math.sign(target - state.pop) *
         Math.min(Math.abs(target - state.pop), Math.round(happy / 5));
+      if (previousCount !== Math.ceil(state.pop / 12)) populate();
       stats();
       save();
     }
+    advance(people, state);
+    nearbyResident();
     spin(dt * speed);
     traffic(dt);
     trains.step(state.lines, dt * speed);
@@ -1180,9 +1308,11 @@ function frame(now) {
   if (document.body.dataset.period !== period)
     document.body.dataset.period = period;
   lighting?.update(level, eye, walking || !!riding);
+  drawPeople?.(people, level.dark, walking || !!riding, at);
   avatarMaterial.color.setScalar(1 + 1.6 * level.dark);
   if (map) {
     drawMap(map, {
+      people,
       level,
       at,
       links,

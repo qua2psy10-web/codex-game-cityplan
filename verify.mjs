@@ -115,6 +115,23 @@ try {
   await click("#confirmRemove");
   assert.equal((await read()).money, 55000);
   assert.equal((await read()).lines.length, 1);
+  await click('[data-mode="day"]');
+  await p.waitForFunction(() => document.body.dataset.period === "day", null, {
+    timeout: 60000,
+  });
+  await click("#locals");
+  await click(".local");
+  assert.equal(await p.locator("body.walking").count(), 1);
+  const greeting = await p.textContent(".speech");
+  await click("#ask");
+  assert.notEqual(await p.textContent(".speech"), greeting);
+  await click("#bye");
+  assert.equal(await p.locator("#talk").isVisible(), true);
+  await p.keyboard.press("e");
+  assert.equal(await p.locator(".speech").isVisible(), true);
+  await click("#bye");
+  await click("#walk");
+  assert.equal(await p.locator("nav").isVisible(), true);
   assert.deepEqual(errors, []);
   console.log("PASS");
 } finally {
