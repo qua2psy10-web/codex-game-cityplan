@@ -1,3 +1,4 @@
+import { services } from "./services";
 import { lineAt, trainPosition } from "./rail";
 // A small Canvas 2D renderer for browsers without WebGL 2.
 // Match the orthographic camera so that building and picking use the same grid.
@@ -123,7 +124,17 @@ export function drawMap(
       white = "#fff9e7",
       red = "#e65038";
     rect(-3, 0, 6, 0.85, "#33553744");
-    if (t === 0 || t === 5) {
+    if (services[t]) {
+      const { color, symbol } = services[t];
+      const tint = "#" + color.toString(16).padStart(6, "0");
+      rect(-3.6, -6.8, 7.2, 6.8, white);
+      rect(-3.9, -7.1, 7.8, 0.82, tint);
+      rect(-2.8, -1.6, 5.6, 1.6, blue);
+      ctx.fillStyle = tint;
+      ctx.textAlign = "center";
+      ctx.font = "bold 4px sans-serif";
+      ctx.fillText(symbol, 0, -2.25);
+    } else if (t === 0 || t === 5) {
       for (const k of t ? [-2, 2] : [0]) {
         rect(k - 0.3, -3, 0.6, 3, "#895939");
         circle(k, -3, 1.9, t ? "#268356" : "#60aa38");
@@ -198,6 +209,7 @@ export function drawMap(
   ctx.globalAlpha = lights;
   for (const [x, y, t] of objects) {
     ctx.setTransform(scale, 0, 0, scale, x, y);
+    if (services[t]) rect(-2.7, -1.55, 5.4, 1.4, "#ffda81");
     if (t >= 2 && t <= 4) {
       for (let j = 0; j < (t === 4 ? 4 : 2); j++)
         for (let i = 0; i < 4; i++)

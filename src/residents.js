@@ -1,3 +1,4 @@
+import { services } from "./services.js";
 // Road corners and pavement midpoints form a pedestrian network.
 // Buildings attach only to the pavement on their own side of the street.
 const directions = [
@@ -30,6 +31,22 @@ const colors = [
   0xff8733,
 ];
 const activities = {
+  school: ["通学中", "授業中", "今日は図工の時間に、好きな街の絵を描くんだ！"],
+  clinic: [
+    "通院中",
+    "病院で受付中",
+    "今日は定期健診です。帰りに少し歩こうと思って。",
+  ],
+  fire: [
+    "消防署へ出勤中",
+    "消防署で勤務中",
+    "今日は消防署で訓練です。街の道を覚えるのも大事な仕事なんですよ。",
+  ],
+  hall: [
+    "市役所へ移動中",
+    "市役所で手続き中",
+    "引っ越しの手続きをしに来ました。街の地図ももらえるかな。",
+  ],
   station: [
     "駅へ通勤中",
     "駅で電車待ち",
@@ -127,7 +144,7 @@ export function network({ tiles, lines }) {
     if (t > 1)
       attach(
         ...key.split(",").map(Number),
-        ["", "", "home", "shop", "work", "park"][t],
+        services[t]?.key ?? ["", "", "home", "shop", "work", "park"][t],
       );
   }
   for (const line of lines)
@@ -186,18 +203,21 @@ export function residents(state) {
     const home = homes[id % homes.length].node;
     if (!paths.has(home)) paths.set(home, routes(home, places));
     const options = paths.get(home);
-    const role = [
-      "work",
-      "shop",
-      "station",
-      "park",
-      "play",
-      "work",
-      "shop",
-      "night",
-      "park",
-      "station",
-    ][id % 10];
+    const civicRole = ["school", "clinic", "fire", "hall"][id % 12];
+    const role = options[civicRole]?.length
+      ? civicRole
+      : [
+          "work",
+          "shop",
+          "station",
+          "park",
+          "play",
+          "work",
+          "shop",
+          "night",
+          "park",
+          "station",
+        ][id % 10];
     const preferred =
       role === "play" ? "park" : role === "night" ? "work" : role;
     const dest = options[preferred]?.length
@@ -216,7 +236,7 @@ export function residents(state) {
         " " +
         names[id % names.length],
       color: colors[(id * 3) % colors.length],
-      child: activity === "play",
+      child: activity === "play" || activity === "school",
       activity,
       route: journey(path),
       visible: false,
@@ -227,7 +247,7 @@ export function advance(people, state) {
   for (const p of people) {
     const { id, activity, route } = p;
     const offset = ((id * 37) % 97) / 97;
-    const worker = ["station", "work"].includes(activity);
+    const worker = ["station", "work", "school", "fire"].includes(activity);
     const start = worker
       ? 92 + offset * 15
       : activity === "night"
@@ -282,7 +302,7 @@ export function advance(people, state) {
     p.status = returning ? "帰宅中" : activities[activity][moving ? 0 : 1];
     p.returning = returning;
     if (!moving) {
-      if (activity === "park" || p.child) {
+      if (activity === "park" || activity === "play") {
         const theta = elapsed * (p.child ? 2 : 0.24) + id;
         p.x += Math.cos(theta) * (p.child ? 1.28 : 0.72);
         p.z += Math.sin(theta) * 0.82;
@@ -299,11 +319,17 @@ export function advance(people, state) {
 }
 export function conversation(p, state, happy) {
   const line = p.returning
-    ? p.child
-      ? "いっぱい遊んだよ！ おなかがすいたから帰るね。"
-      : "今日も一日おつかれさまです。これから家に帰ります。"
+    ? p.activity === "school"
+      ? "ただいま！ 学校で友だちと街の絵を描いたよ。"
+      : p.child
+        ? "いっぱい遊んだよ！ おなかがすいたから帰るね。"
+        : "今日も一日おつかれさまです。これから家に帰ります。"
     : activities[p.activity][2];
   const impressions = {
+    school: "学校まで歩いて行けるよ。帰り道に友だちと話すのが楽しみ！",
+    clinic: "近くに病院があると、調子が悪いときにも心強いです。",
+    fire: "道がつながっていると、私たちも住宅街にすぐに向かえます。",
+    hall: "窓口で教えてもらったおかげで、手続きが一度で済みそうです。",
     station:
       "駅まで歩けるのが助かります。朝はホームから街を眺めるのが日課です。",
     work: "仕事帰りに寄れるお店が家の近くにあると、夕飯の支度が楽なんです。",

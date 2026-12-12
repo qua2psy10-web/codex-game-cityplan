@@ -32,6 +32,25 @@ try {
     );
   }
   assert.equal((await read()).light, "night");
+  await click("#public");
+  assert.equal(await p.locator(".facility").count(), 4);
+  await click('[data-kind="10"]');
+  await p.mouse.click(255, 375);
+  assert.match(await p.textContent("article"), /対象住宅.*棟/);
+  await click("#relocate");
+  assert.equal((await read()).money, 48500);
+  await p.mouse.click(255, 375);
+  await click("#confirmService");
+  assert.equal((await read()).tiles["-2,4"], 10);
+  assert.equal((await read()).money, 46100);
+  await p.reload();
+  await click("#time button");
+  await p.mouse.click(255, 375);
+  assert.match(await p.textContent("article"), /学校.*運営中/);
+  await click("#close");
+  await click("nav button:last-child");
+  await p.mouse.click(255, 375);
+  assert.equal((await read()).money, 47300);
   await click("nav button:nth-child(3)");
   await p.mouse.click(255, 375);
   let s = await read();
@@ -39,14 +58,14 @@ try {
   assert.equal(s.tiles["-2,4"], 2);
   await p.reload();
   await click("#time button");
-  assert.equal(await p.textContent("#money"), "47,700");
+  assert.equal(await p.textContent("#money"), "46,500");
   assert.equal(
     await p.getAttribute('[data-mode="night"]', "aria-pressed"),
     "true",
   );
   await click("nav button:last-child");
   await p.mouse.click(255, 375);
-  assert.equal((await read()).money, 48100);
+  assert.equal((await read()).money, 46900);
   await click("#walk");
   assert.ok(await p.locator("body.walking").count());
   await p.keyboard.down("w");
@@ -71,11 +90,11 @@ try {
     );
     await p.keyboard.up("w");
   }
-  assert.equal((await read()).money, 49600);
+  assert.equal((await read()).money, 48400);
   await p.reload();
   await click("#time button");
   assert.equal(await p.textContent("#goals span"), "街の目標　1 / 3");
-  assert.equal((await read()).money, 49600);
+  assert.equal((await read()).money, 48400);
   // Older cities can already exceed both population milestones.
   await p.evaluate(() => {
     const old = JSON.parse(localStorage["minato-v1"]);
@@ -89,7 +108,7 @@ try {
   await p.reload();
   await click("#time button");
   assert.equal(await p.textContent("#goals span"), "街の目標　2 / 3");
-  assert.equal((await read()).money, 56600);
+  assert.equal((await read()).money, 55400);
   await p.setViewportSize({ width: 960, height: 600 });
   await p.waitForFunction(
     () => document.querySelector("#world").clientWidth === 960,
@@ -99,7 +118,7 @@ try {
   await p.mouse.click(225, 245);
   await p.mouse.click(414, 328);
   await click("#construct");
-  assert.equal((await read()).money, 53400);
+  assert.equal((await read()).money, 52200);
   assert.equal((await read()).lines.length, 2);
   await p.reload();
   await click("#time button");
@@ -113,7 +132,7 @@ try {
   await click(".service:last-child");
   await click("#retire");
   await click("#confirmRemove");
-  assert.equal((await read()).money, 55000);
+  assert.equal((await read()).money, 53800);
   assert.equal((await read()).lines.length, 1);
   await click('[data-mode="day"]');
   await p.waitForFunction(() => document.body.dataset.period === "day", null, {

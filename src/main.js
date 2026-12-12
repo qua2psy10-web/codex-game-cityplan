@@ -1,4 +1,6 @@
-import { residents, advance, conversation } from "./residents";
+import { services, kinds, coverage } from "./services";
+import { civicBuilding } from "./civic-models";
+import { residents, advance, conversation, network } from "./residents";
 import { pedestrians } from "./pedestrians";
 import {
   railway,
@@ -84,15 +86,17 @@ const names = [
     "公園",
     "撤去",
     "鉄道",
+    "公共",
   ],
   cost = [0, 100, 800, 1200, 2000, 500, 0];
-const tools = names.map((n, i) => {
-  let b = document.createElement("button");
+const icons = {};
+function modelIcon(i) {
   let icon = '<i data-lucide="mouse-pointer-2"></i>';
   if (i && renderer) {
     origin(0, 0);
     if (i === 1) road([true, false, true, false]);
     else if (i === 7) carriage();
+    else if (i >= 8) civicBuilding(i === 8 ? 13 : i);
     else if (i === 6) {
       const yellow = 0xffad00;
       for (let k of [-2, 2]) box(k, 1, 0, 1.6, 2, 6, 0x34383f);
@@ -104,7 +108,7 @@ const tools = names.map((n, i) => {
     } else building(i);
     let model = finish();
     scene.add(model);
-    let size = i === 4 ? 12 : i === 7 ? 5 : 8;
+    let size = i === 4 ? 12 : i === 7 ? 5 : i >= 8 ? 9 : 8;
     let camera = new T.OrthographicCamera(
       -size * 1.21,
       size * 1.21,
@@ -114,24 +118,39 @@ const tools = names.map((n, i) => {
       100,
     );
     camera.position.set(18, 18, 30);
-    camera.lookAt(0, i === 4 ? 6 : i === 1 ? 0 : 2.4, 0);
+    camera.lookAt(0, i === 4 ? 6 : i === 1 ? 0 : i >= 8 ? 4.6 : 2.4, 0);
     renderer.setSize(220, 180, false);
     renderer.render(scene, camera);
-    icon = '<img draggable="false" src="' + canvas.toDataURL() + '">';
+    icons[i] = canvas.toDataURL();
+    icon = '<img draggable="false" src="' + icons[i] + '">';
     scene.remove(model);
     model.children.forEach((m) => m.dispose());
   }
   if (i && !renderer)
     icon =
       '<span class="symbol">' +
-      ["", "▥", "⌂", "▤", "▦", "♣", "×", "🚆"][i] +
+      ["", "▥", "⌂", "▤", "▦", "♣", "×", "🚆", "🏛"][i] +
       "</span>";
-  b.innerHTML = icon + n;
-  b.onclick = () => (i === 7 ? railMenu() : select(i));
+  return icon;
+}
+const tools = names.map((n, i) => {
+  const b = document.createElement("button");
+  b.innerHTML = modelIcon(i) + n;
+  if (i === 8) {
+    b.title = "公共施設";
+    b.id = "public";
+  }
+  b.onclick = () => (i === 8 ? publicMenu() : i === 7 ? railMenu() : select(i));
   $("nav").append(b);
   return b;
 });
 $("nav").append(tools[6]);
+for (const t of kinds) {
+  names[t] = services[t].name;
+  cost[t] = services[t].price;
+  if (renderer && t !== 13) modelIcon(t);
+}
+icons[13] = icons[8];
 $("#walk i").dataset.lucide = "footprints";
 createIcons({
   icons: {
@@ -350,7 +369,9 @@ const at = (x, z) => state.tiles[[x, z]] || 0,
   links = (x, z) => dirs.map(([a, b]) => at(x + a, z + b) === 1);
 const land = (x, z) => Math.abs(x) <= 10 && z >= -10 && z <= 5,
   water = (x, z) => x === 4 || !land(x, z);
-let lots = [];
+let lots = [],
+  report,
+  bonus = 0;
 let speed = 1,
   dayTime = 0,
   walking = false,
@@ -364,25 +385,26 @@ let speed = 1,
 const fmt = (n) => n.toLocaleString("ja-JP");
 function stats() {
   updateAwards();
-  const counts = Array(6).fill(0);
+  const counts = Array(14).fill(0);
   for (const [p, t] of Object.entries(state.tiles)) {
     const [x, z] = p.split(",").map(Number);
     if (t === 1 || t === 5 || links(x, z).some(Boolean)) counts[t]++;
   }
   let [, r, h, s, o, p] = counts,
     jobs = s * 80 + o * 120;
-  target = Math.min(h * 60, jobs + 120);
+  target = Math.min(h * 60 + report.capacity, jobs + 120);
   happy = Math.round(
     Math.min(
       100,
-      50 + Math.min(30, (60 * p) / (h + 8)) + Math.min(20, (50 * s) / (h + 1)),
+      50 +
+        report.happiness +
+        Math.min(30, (60 * p) / (h + 8)) +
+        Math.min(20, (50 * s) / (h + 1)),
     ),
   );
-  income =
-    Math.round(state.pop * 0.18 + Math.min(jobs, state.pop) * 0.14) -
-    r -
-    p * 4 +
-    railIncome();
+  const taxes = Math.round(state.pop * 0.18 + Math.min(jobs, state.pop) * 0.14);
+  bonus = Math.round(taxes * report.taxRate);
+  income = taxes + bonus - report.upkeep - r - p * 4 + railIncome();
   $("#city").textContent = state.name;
   $("#money").textContent = fmt(state.money);
   $("#pop").textContent = fmt(state.pop);
@@ -396,6 +418,7 @@ function populate() {
   advance(people, state);
 }
 function rebuild() {
+  report = coverage(state.tiles, network(state).places);
   populate();
   trains.sync(state.lines);
   trains.step(state.lines, 0);
@@ -442,7 +465,7 @@ function rebuild() {
         road(links(x, z), x === 4);
         roads.push([x, z]);
       } else if (t) {
-        const h = building(t);
+        const h = services[t] ? civicBuilding(t) : building(t);
         if (h) {
           const center = new V(x * 10, h / 2, z * 10);
           lots.push({
@@ -796,7 +819,85 @@ function addStation(x, z) {
     message(route.id + "号線が開通しました");
   };
 }
+function publicMenu() {
+  select(0);
+  show(
+    "<h2>公共施設</h2><p>道路でつながった住宅に効果が届きます。維持費は建設した日からかかります。</p>" +
+      kinds
+        .map((t) => {
+          const s = services[t],
+            r = report[t];
+          return (
+            '<button class="facility" data-kind="' +
+            t +
+            '">' +
+            (icons[t]
+              ? '<img alt="" src="' + icons[t] + '">'
+              : '<span class="symbol">' + s.symbol + "</span>") +
+            "<span><strong>" +
+            s.name +
+            "　" +
+            fmt(s.price) +
+            " コイン</strong><small>維持費 " +
+            s.upkeep +
+            " / 日　対象 " +
+            r.homes +
+            " / " +
+            report.homes +
+            " 棟</small><small>" +
+            s.description +
+            "</small></span></button>"
+          );
+        })
+        .join("") +
+      '<p class="maintenance">維持費合計　' +
+      report.upkeep +
+      " コイン / 日</p>",
+  );
+  document.querySelectorAll(".facility").forEach(
+    (b) =>
+      (b.onclick = () => {
+        const t = Number(b.dataset.kind);
+        dialog.close();
+        select(t);
+      }),
+  );
+}
+function inspectService(t, x, z) {
+  const s = services[t],
+    r = report[t];
+  show(
+    "<h2>" +
+      s.name +
+      "</h2><p>" +
+      (links(x, z).some(Boolean)
+        ? "運営中"
+        : "休止中　隣に道路を敷いてください") +
+      "　維持費 " +
+      s.upkeep +
+      " コイン / 日</p><p>" +
+      s.description +
+      "</p>市内の" +
+      s.name +
+      "　" +
+      r.active +
+      " / " +
+      r.count +
+      " 施設が運営中<p>市内の対象住宅　" +
+      r.homes +
+      " / " +
+      report.homes +
+      ' 棟</p><button id="moreFacilities">公共施設を建てる</button>',
+  );
+  $("#moreFacilities").onclick = publicMenu;
+}
+
 function hint() {
+  if (services[tool]) {
+    $("#hint").textContent =
+      names[tool] + "　" + fmt(cost[tool]) + " コイン　道路沿いに建設";
+    return;
+  }
   if (tool === 7) {
     $("#hint").textContent = startStation
       ? "終点を選択　縦・横に2マス以上"
@@ -820,13 +921,50 @@ function select(n) {
   startStation = null;
   startMarker.visible = false;
   tool = n;
-  tools.forEach((b, i) => b.classList.toggle("active", i === n));
+  tools.forEach((b, i) =>
+    b.classList.toggle("active", i === (services[n] ? 8 : n)),
+  );
   marker.visible = false;
   clearTimeout(timer);
   hint();
 }
 select(0);
-function build(x, z) {
+function previewService(x, z, t) {
+  const s = services[t];
+  const tiles = { ...state.tiles, [[x, z]]: t };
+  const after = coverage(tiles, network({ tiles, lines: state.lines }).places);
+  const gain = after[t].homes - report[t].homes;
+  const status = !links(x, z).some(Boolean)
+    ? "隣に道路を敷くまで休止します。"
+    : gain === 0
+      ? "今は新しく対象になる住宅がありません。"
+      : s.description;
+  show(
+    "<h2>" +
+      s.name +
+      "を建設</h2><p>対象住宅　" +
+      report[t].homes +
+      " 棟 → " +
+      after[t].homes +
+      " 棟（＋" +
+      gain +
+      "）</p><p>" +
+      status +
+      "</p>維持費　" +
+      s.upkeep +
+      ' コイン / 日<button id="confirmService">' +
+      fmt(s.price) +
+      ' コインで建設</button><button id="relocate" class="spot">場所を選び直す</button>',
+  );
+  $("#relocate").onclick = () => dialog.close();
+  $("#confirmService").onclick = () => {
+    dialog.close();
+    build(x, z, true);
+    select(0);
+    message(s.name + "を建設しました");
+  };
+}
+function build(x, z, confirmed = false) {
   if (!tool && z >= 6 && z <= 7 && spots.some((s) => s.x === x * 10))
     return visit(spots.findIndex((s) => s.x === x * 10));
   if (!land(x, z)) return message("街の範囲外です");
@@ -836,6 +974,7 @@ function build(x, z) {
   if (line && tool > 1 && tool !== 6)
     return message("高架下には道路を建設できます");
   const t = at(x, z);
+  if (!tool && services[t]) return inspectService(t, x, z);
   if (line && tool === 6 && !t) return manageLine(line);
   if (!tool)
     return message(
@@ -852,9 +991,13 @@ function build(x, z) {
     if (t) return message("先に撤去してください");
     if (x === 4 && tool !== 1) return message("川には道路だけを建設できます");
     if (state.money < cost[tool]) return message("資金が足りません");
+    if (services[tool] && !confirmed) return previewService(x, z, tool);
     state.tiles[[x, z]] = tool;
     state.money -= cost[tool];
-    if (tool > 1 && tool < 5 && !links(x, z).some(Boolean))
+    if (
+      ((tool > 1 && tool < 5) || services[tool]) &&
+      !links(x, z).some(Boolean)
+    )
       message("隣に道路を敷くと利用できます");
   } else {
     if (!t) return message("撤去するものがありません");
@@ -990,7 +1133,9 @@ function clear(x, z) {
     t = at(i, j);
   if (!land(i, j) || (i === 4 && !t)) return false;
   let gap = Math.max(Math.abs(x - i * 10), Math.abs(z - j * 10));
-  return ![2, 3, 4].includes(t) || gap > (t === 2 ? 3.45 : 4.02);
+  return (
+    (!services[t] && ![2, 3, 4].includes(t)) || gap > (t === 2 ? 3.45 : 4.02)
+  );
 }
 function walk() {
   if (riding) return leaveTrain();
@@ -1238,7 +1383,15 @@ $("#stats").onclick = () =>
       income +
       " コイン<p>うち鉄道収入　+" +
       railIncome() +
-      " コイン</p><p>人口　" +
+      " コイン</p><p>公共施設の維持費　−" +
+      report.upkeep +
+      " コイン<br>市役所による増収　+" +
+      bonus +
+      " コイン<br>学校による住宅定員　+" +
+      report.capacity +
+      " 人<br>病院・消防署の満足度加算　+" +
+      report.happiness.toFixed(1) +
+      "</p><p>人口　" +
       state.pop +
       " 人 → " +
       target +
