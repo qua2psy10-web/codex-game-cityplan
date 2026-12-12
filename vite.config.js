@@ -1,2 +1,17 @@
 import { viteSingleFile } from "vite-plugin-singlefile";
-export default { plugins: [viteSingleFile()] };
+import { copyFileSync } from "node:fs";
+
+export default {
+  root: "src",
+  build: { outDir: "../dist", emptyOutDir: true },
+  plugins: [
+    viteSingleFile(),
+    {
+      name: "update-pages-game",
+      apply: "build",
+      writeBundle() {
+        copyFileSync("dist/index.html", "minato.html");
+      },
+    },
+  ],
+};

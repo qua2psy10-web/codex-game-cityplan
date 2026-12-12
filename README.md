@@ -1,5 +1,7 @@
 # みなと市
 
+[▶ ブラウザで遊ぶ](https://qua2psy10-web.github.io/codex-game-cityplan/)
+
 Three.js で作った都市づくりゲームです。WebGL 2 対応ブラウザで遊べます。
 [ゲームをダウンロード](https://github.com/qua2psy10-web/codex-game-cityplan/raw/refs/heads/main/minato.html)して、保存した `minato.html` をブラウザで開いてください。
 
@@ -7,7 +9,7 @@ Three.js で作った都市づくりゲームです。WebGL 2 対応ブラウザ
 
 - `npm ci` で依存関係をインストールします。
 - `npm run dev` で開発サーバーを起動します。
-- `npm run build` で単体で使える `dist/index.html` を生成します。
+- `npm run build` で単体で使える `dist/index.html` と公開用の `minato.html` を更新します。
 - `npm test` でビルドし、Chromium で建設、保存、撤去、散歩モードの切り替えを確認します。Chromium がない場合は `npx playwright install chromium` でインストールできます。
 
 画面下の建設メニューから施設を選び、空き地を押します。住宅、商業施設、オフィスには隣接する道路が必要です。川には道路で橋を架けられます。上部の資金や人口を押すと収支を確認できます。街の状態はブラウザの localStorage に保存します。
