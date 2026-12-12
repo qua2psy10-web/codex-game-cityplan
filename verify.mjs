@@ -1,0 +1,76 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { preview } from "vite";
+import { existsSync } from "node:fs";
+const server = await preview({ preview: { port: 4175, host: "127.0.0.1" } });
+const b = await chromium.launch({
+  executablePath: existsSync("/usr/bin/chromium")
+    ? "/usr/bin/chromium"
+    : undefined,
+  args: ["--no-sandbox", "--enable-unsafe-swiftshader"],
+});
+try {
+  const p = await b.newPage({ viewport: { width: 960, height: 600 } });
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e));
+  await p.goto(server.resolvedUrls.local[0]);
+  const click = (s) => p.evaluate((s) => document.querySelector(s).click(), s);
+  const read = () =>
+    p.evaluate(() => JSON.parse(localStorage.getItem("minato-v1")));
+  await click("#time button");
+  await click("nav button:nth-child(3)");
+  await p.mouse.click(255, 375);
+  let s = await read();
+
+  assert.equal(s.tiles["-2,4"], 2);
+  await p.reload();
+  await click("#time button");
+  assert.equal(await p.textContent("#money"), "47,700");
+  await click("nav button:last-child");
+  await p.mouse.click(255, 375);
+  assert.equal((await read()).money, 48100);
+  await click("#walk");
+  assert.ok(await p.locator("body.walking").count());
+  await p.keyboard.down("w");
+  await p.waitForTimeout(650);
+  await p.keyboard.up("w");
+  await p.waitForTimeout(1500);
+  assert.equal(await p.locator("nav").isVisible(), false);
+  await click("#walk");
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.waitForTimeout(1900);
+  assert.equal(await p.locator("nav").isVisible(), true);
+  for (const i of [1, 2, 3, 1]) {
+    await click("#goals");
+    await click("article .spot:nth-of-type(" + i + ")");
+    await p.keyboard.down("w");
+    await p.waitForFunction(
+      () => document.querySelector("#guide span").textContent.includes("✓"),
+      null,
+      { timeout: 45000 },
+    );
+    await p.keyboard.up("w");
+  }
+  assert.equal((await read()).money, 49600);
+  await p.reload();
+  await click("#time button");
+  assert.equal(await p.textContent("#goals span"), "街の目標　1 / 3");
+  assert.equal((await read()).money, 49600);
+  // Older cities can already exceed both population milestones.
+  await p.evaluate(() => {
+    const old = JSON.parse(localStorage["minato-v1"]);
+    delete old.awards;
+    delete old.visits;
+    old.pop = 1200;
+    localStorage["minato-v1"] = JSON.stringify(old);
+  });
+  await p.reload();
+  await click("#time button");
+  assert.equal(await p.textContent("#goals span"), "街の目標　2 / 3");
+  assert.equal((await read()).money, 56600);
+  assert.deepEqual(errors, []);
+  console.log("PASS");
+} finally {
+  await b.close();
+  server.httpServer.close();
+}

@@ -1,0 +1,883 @@
+import { harbor, spots } from "./harbor";
+import "./style.css";
+import * as T from "three";
+import {
+  createIcons,
+  Trophy,
+  Building2,
+  Pencil,
+  Coins,
+  Users,
+  Smile,
+  Sun,
+  Pause,
+  Play,
+  FastForward,
+  Settings,
+  Plus,
+  Minus,
+  RotateCw,
+  Footprints,
+  MousePointer2,
+} from "lucide";
+import { box, tree, origin, finish, rand, road, building, car } from "./models";
+const $ = (s) => document.querySelector(s),
+  canvas = $("#world"),
+  dialog = $("dialog");
+const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
+const gl = renderer.getContext(),
+  debug = gl.getExtension("WEBGL_debug_renderer_info");
+const software =
+  debug &&
+  /swiftshader|llvmpipe/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
+const scene = new T.Scene(),
+  cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 600),
+  eye = new T.PerspectiveCamera(62, 1, 0.08, 290);
+const V = T.Vector3,
+  sun = new T.DirectionalLight(0xfff4df, 2.42);
+sun.position.set(-48, 104, 58);
+sun.castShadow = true;
+Object.assign(sun.shadow.camera, {
+  left: -112,
+  right: 112,
+  top: 112,
+  bottom: -112,
+  far: 260,
+});
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.normalBias = 0.045;
+sun.shadow.bias = -0.00018;
+scene.add(sun, new T.HemisphereLight(0xfffaff, 0xffe4f3, 1.86));
+const names = ["選択", "道路", "住宅", "商業", "オフィス", "公園", "撤去"],
+  cost = [0, 100, 800, 1200, 2000, 500, 0];
+const tools = names.map((n, i) => {
+  let b = document.createElement("button");
+  let icon = '<i data-lucide="mouse-pointer-2"></i>';
+  if (i) {
+    origin(0, 0);
+    if (i === 1) road([true, false, true, false]);
+    else if (i === 6) {
+      const yellow = 0xffad00;
+      for (let k of [-2, 2]) box(k, 1, 0, 1.6, 2, 6, 0x34383f);
+      box(0, 2.55, 0, 5.8, 1.8, 6, yellow);
+      box(0, 4.6, -1, 5, 2.5, 3.5, 0x394c58);
+      box(0, 6, -1, 5.3, 0.48, 4, yellow);
+      box(0, 1, 3.6, 7, 2.2, 0.6, yellow);
+      box(0, 0.2, 4, 7, 0.4, 1, 0x535557);
+    } else building(i);
+    let model = finish();
+    scene.add(model);
+    let size = i === 4 ? 12 : 8;
+    let camera = new T.OrthographicCamera(
+      -size * 1.21,
+      size * 1.21,
+      size,
+      -size,
+      0.1,
+      100,
+    );
+    camera.position.set(18, 18, 30);
+    camera.lookAt(0, i === 4 ? 6 : i === 1 ? 0 : 2.4, 0);
+    renderer.setSize(220, 180, false);
+    renderer.render(scene, camera);
+    icon = '<img draggable="false" src="' + canvas.toDataURL() + '">';
+    scene.remove(model);
+    model.children.forEach((m) => m.dispose());
+  }
+  b.innerHTML = icon + n;
+  b.onclick = () => select(i);
+  $("nav").append(b);
+  return b;
+});
+$("#walk i").dataset.lucide = "footprints";
+createIcons({
+  icons: {
+    Trophy,
+    Building2,
+    Pencil,
+    Coins,
+    Users,
+    Smile,
+    Sun,
+    Pause,
+    Play,
+    FastForward,
+    Settings,
+    Plus,
+    Minus,
+    RotateCw,
+    Footprints,
+    MousePointer2,
+  },
+});
+scene.background = new T.Color(0x94dafa);
+const key = "minato-v1";
+function initial() {
+  const tiles = {};
+  for (let x = -5; x <= 3; x++)
+    for (let z = -5; z <= 4; z++) {
+      if ([-4, -1, 2].includes(x) || [-4, -1, 2].includes(z)) tiles[[x, z]] = 1;
+      else if (x >= -4 && z >= -4 && z < 4) tiles[[x, z]] = 2;
+    }
+  for (let x = 3; x <= 7; x++) tiles[[x, 2]] = 1;
+  for (const p of [
+    [-3, -3],
+    [0, -3],
+    [1, -3],
+    [-5, 0],
+    [3, 0],
+  ])
+    tiles[p] = 4;
+  for (const p of [
+    [-3, 0],
+    [-2, 0],
+    [0, 0],
+    [1, 0],
+    [-2, 3],
+  ])
+    tiles[p] = 3;
+  for (const p of [
+    [0, 3],
+    [1, 3],
+    [0, 4],
+    [1, 4],
+    [-3, -2],
+    [3, 1],
+    [-5, 1],
+  ])
+    tiles[p] = 5;
+  return { tiles, name: "みなと市", money: 48500, pop: 680, day: 0 };
+}
+let state = initial();
+try {
+  state = JSON.parse(localStorage.getItem(key)) || state;
+} catch {}
+state.visits ??= [];
+state.awards ??= [];
+let destination = 0;
+let timer;
+function missions() {
+  return [
+    {
+      name: "海辺のスタンプラリー",
+      amount: state.visits.length,
+      goal: 3,
+      reward: 1500,
+      unit: "か所",
+    },
+    {
+      name: "にぎわう住宅街",
+      amount: state.pop,
+      goal: 800,
+      reward: 2000,
+      unit: "人",
+    },
+    {
+      name: "港の大都市",
+      amount: state.pop,
+      goal: 1200,
+      reward: 5000,
+      unit: "人",
+    },
+  ];
+}
+function updateAwards() {
+  let bonus = 0;
+  missions().forEach(({ amount, goal, reward }, i) => {
+    if (amount < goal || state.awards.includes(i)) return;
+    state.awards.push(i);
+    bonus += reward;
+  });
+  $("#goals span").textContent = "街の目標　" + state.awards.length + " / 3";
+  if (bonus) {
+    state.money += bonus;
+    message("目標達成！　+" + fmt(bonus) + " コイン");
+    save();
+  }
+}
+function guide() {
+  const spot = spots[destination],
+    p = avatar.position;
+  const dx = spot.x - p.x,
+    dz = 60 - p.z;
+  const distance = Math.hypot(dx, dz);
+  const here = spots.findIndex((s) => Math.abs(s.x - p.x) < 5.6 && p.z >= 58);
+  if (here >= 0 && !state.visits.includes(here)) {
+    state.visits.push(here);
+    stats();
+    save();
+  }
+  const text =
+    here >= 0
+      ? "✓ " + spots[here].name + "　" + state.visits.length + " / 3"
+      : spot.name + "　" + Math.ceil(distance) + " m";
+  if ($("#guide span").textContent !== text)
+    $("#guide span").textContent = text;
+  $("#guide strong").textContent = here >= 0 ? "" : "↑";
+  $("#guide strong").style.transform =
+    "rotate(" + (angle + Math.atan2(dx, -dz)) + "rad)";
+}
+function visit(i) {
+  dialog.close();
+  if (!walking) walk();
+  destination = i;
+  avatar.position.set(spots[i].x, 0, 55.65);
+  angle = Math.PI;
+  pitch = -0.15;
+  avatar.rotation.y = angle;
+  guide();
+}
+$("#goals").onclick = () => {
+  show(
+    "<h2>街の目標</h2>桟橋に移動して、海に向かって歩こう。" +
+      spots
+        .map(
+          ({ name }, i) =>
+            '<button class="spot"><span>' +
+            (state.visits.includes(i) ? "✓ " : "") +
+            name +
+            "</span>桟橋へ →</button>",
+        )
+        .join("") +
+      missions()
+        .map(({ name, amount, goal, reward, unit }, i) => {
+          const done = state.awards.includes(i);
+          return (
+            '<div class="mission">' +
+            name +
+            "<small>" +
+            (done ? "達成済み" : fmt(amount) + " / " + fmt(goal) + " " + unit) +
+            "　報酬 " +
+            fmt(reward) +
+            " コイン</small><progress value='" +
+            (done ? goal : amount) +
+            "' max='" +
+            goal +
+            "'></progress></div>"
+          );
+        })
+        .join("") +
+      "<small>住宅と仕事を道路沿いに増やすと人口が伸びます。</small>",
+  );
+  document
+    .querySelectorAll(".spot")
+    .forEach((b, i) => (b.onclick = () => visit(i)));
+};
+function save() {
+  try {
+    localStorage.setItem(key, JSON.stringify(state));
+  } catch {
+    message("保存できませんでした");
+  }
+}
+const at = (x, z) => state.tiles[[x, z]] || 0,
+  dirs = [
+    [0, 1],
+    [1, 0],
+    [0, -1],
+    [-1, 0],
+  ],
+  links = (x, z) => dirs.map(([a, b]) => at(x + a, z + b) === 1);
+const land = (x, z) => Math.abs(x) <= 10 && z >= -10 && z <= 5,
+  water = (x, z) => x === 4 || !land(x, z);
+let lots = [];
+let speed = 1,
+  dayTime = 0,
+  walking = false,
+  tool = 0,
+  world,
+  cars = [],
+  target = 0,
+  happy = 0,
+  income = 0,
+  roads = [];
+const fmt = (n) => n.toLocaleString("ja-JP");
+function stats() {
+  updateAwards();
+  const counts = Array(6).fill(0);
+  for (const [p, t] of Object.entries(state.tiles)) {
+    const [x, z] = p.split(",").map(Number);
+    if (t === 1 || t === 5 || links(x, z).some(Boolean)) counts[t]++;
+  }
+  let [, r, h, s, o, p] = counts,
+    jobs = s * 80 + o * 120;
+  target = Math.min(h * 60, jobs + 120);
+  happy = Math.round(
+    Math.min(
+      100,
+      50 + Math.min(30, (60 * p) / (h + 8)) + Math.min(20, (50 * s) / (h + 1)),
+    ),
+  );
+  income =
+    Math.round(state.pop * 0.18 + Math.min(jobs, state.pop) * 0.14) - r - p * 4;
+  $("#city").textContent = state.name;
+  $("#money").textContent = fmt(state.money);
+  $("#pop").textContent = fmt(state.pop);
+  $("#happy").textContent = happy + "%";
+  const date = new Date(Date.UTC(2026, 3, 1 + state.day));
+  $("#date").textContent =
+    date.getUTCMonth() + 1 + "月" + date.getUTCDate() + "日";
+}
+function rebuild() {
+  if (world) {
+    scene.remove(world);
+    world.children.forEach((m) => m.dispose());
+  }
+  cars.forEach((m) => m.children.forEach((child) => child.dispose()));
+  roads = [];
+  lots = [];
+  const chunks = [];
+  for (let x = -10; x <= 10; x++)
+    for (let z = -10; z <= 5; z++) {
+      if ((z + 10) % 4 === 0) chunks.push(finish());
+      origin(x * 10, z * 10);
+      const t = at(x, z);
+      if (!water(x, z)) {
+        box(0, -1.18, 0, 10, 2.36, 10, rand() < 0.5 ? 0xa2d451 : 0x9dd050);
+        if (z === 5 || x === 3 || x === 5 || Math.abs(x) === 10 || z === -10) {
+          for (let j = 0; j < 6; j++) {
+            let horizontal = z === 5 || z === -10;
+            box(
+              horizontal ? rand() * 10 - 5 : x === 5 || x === -10 ? -5 : 5,
+              -1.25,
+              horizontal ? (z === 5 ? 5 : -5) : rand() * 10 - 5,
+              2 + rand(),
+              2.4,
+              2.9,
+              rand() < 0.5 ? 0xb7ad96 : 0x989990,
+              1,
+              rand(),
+            );
+          }
+        }
+      }
+      if (t === 1) {
+        road(links(x, z), x === 4);
+        roads.push([x, z]);
+      } else if (t) {
+        const h = building(t);
+        if (h) {
+          const center = new V(x * 10, h / 2, z * 10);
+          lots.push({
+            x,
+            z,
+            bounds: new T.Box3().setFromCenterAndSize(
+              center,
+              new V(t === 2 ? 6 : 7, h, t === 2 ? 6 : 7),
+            ),
+          });
+        }
+      } else if (z === 5 && spots.some((spot) => spot.x === x * 10)) {
+        // Leave a clear approach to each pier until the player builds here.
+        box(0, 0.02, 0, 4.8, 0.08, 10, 0xf6d795);
+        for (const side of [-1, 1]) {
+          for (let j = -4; j <= 4; j++) {
+            box(3.3 * side, 0.25, j, 1.2, 0.7, 1.3, 0x57aa48, 1);
+            box(
+              3.3 * side,
+              0.59,
+              j,
+              0.46,
+              0.39,
+              0.45,
+              j % 2 ? 0xff6689 : 0xffda42,
+              1,
+            );
+          }
+        }
+      } else if (x !== 4) {
+        let n = rand() * (Math.abs(x) > 5 || z < -5 ? 7 : 3);
+        for (let i = 0; i < n; i++)
+          tree(
+            rand() * 7 - 3.5,
+            rand() * 7 - 3.5,
+            0.65 + rand() * 0.8,
+            rand() < 0.13,
+          );
+        for (let i = 0; i < 11; i++)
+          box(
+            rand() * 9 - 4.5,
+            0.09,
+            rand() * 9 - 4.5,
+            0.31,
+            0.26,
+            0.31,
+            rand() > 0.55 ? 0xfff3ba : 0x77bb33,
+            1,
+          );
+      }
+    }
+  origin(0, 0);
+  box(0, -2.35, 0, 1200, 1, 1200, 0x11b9ce);
+  for (let i = 0; i < 2100; i++) {
+    let x = rand() * 340 - 170,
+      z = rand() * 300 - 140;
+    if (water(Math.round(x / 10), Math.round(z / 10)))
+      box(
+        x,
+        -1.84,
+        z,
+        0.4 + rand() * 2,
+        0.04,
+        0.08 + rand() * 0.19,
+        rand() < 0.33 ? 0xacf4ef : 0x52d8de,
+      );
+  }
+  world = finish();
+  for (const chunk of chunks)
+    chunk.children.length && world.add(...chunk.children.slice());
+  scene.add(world);
+  renderer.shadowMap.needsUpdate = true;
+  for (const c of cars) scene.remove(c);
+  cars = [];
+  roads.forEach(([x, z], i) => {
+    if (i % 5) return;
+    const a = links(x, z).findIndex(Boolean);
+    if (a < 0) return;
+    origin(0, 0);
+    car([0xff5844, 0xffca14, 0xfaf9ee, 0x38bbfa, 0x29dba3][(i / 5) % 5]);
+    const m = finish();
+    m.children.forEach((child) => (child.castShadow = false));
+    Object.assign(m.userData, { x, z, a, t: Math.random() });
+    cars.push(m);
+    scene.add(m);
+  });
+  stats();
+}
+function traffic(dt) {
+  for (let m of cars) {
+    const u = m.userData;
+    u.t += dt * speed * 0.46;
+    if (u.t >= 1) {
+      u.x += dirs[u.a][0];
+      u.z += dirs[u.a][1];
+      u.t--;
+      let options = [0, 1, 3, 2].map((k) => (k + u.a) % 4);
+      u.a = options.find((a) => links(u.x, u.z)[a]);
+    }
+    const [a, b] = dirs[u.a];
+    m.position.set(
+      (u.x + a * u.t) * 10 + b * 1.56,
+      0.05,
+      (u.z + b * u.t) * 10 - a * 1.56,
+    );
+    m.rotation.y = (u.a * Math.PI) / 2;
+  }
+}
+const spin = harbor(scene);
+spin(0);
+rebuild();
+const focus = new V(-7, 0, 10),
+  ray = new T.Raycaster(),
+  plane = new T.Plane(new V(0, 1, 0), 0);
+let yaw = 0.65,
+  zoom = 1,
+  span,
+  drag,
+  angle = 0,
+  pitch = 0.24,
+  keys = {};
+const marker = new T.Mesh(
+  new T.BoxGeometry(9.94, 0.24, 9.94),
+  new T.MeshBasicMaterial({ transparent: true, opacity: 0.48 }),
+);
+scene.add(marker);
+marker.visible = false;
+function resize() {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, software ? 0.85 : 1.65));
+  renderer.setSize(innerWidth, innerHeight, false);
+  eye.aspect = innerWidth / innerHeight;
+  eye.updateProjectionMatrix();
+  span = Math.max(76, (eye.aspect < 0.8 ? 77 : 108) / eye.aspect) / zoom;
+  cam.top = span / 2;
+  cam.bottom = -cam.top;
+  cam.right = cam.top * eye.aspect;
+  cam.left = -cam.right;
+  cam.updateProjectionMatrix();
+}
+function overhead() {
+  cam.position.set(Math.sin(yaw) * 154, 110, Math.cos(yaw) * 154).add(focus);
+  cam.lookAt(focus);
+  cam.updateMatrixWorld();
+}
+window.onresize = resize;
+resize();
+overhead();
+function scale(n) {
+  zoom = T.MathUtils.clamp(zoom * n, 0.46, 3.5);
+  resize();
+}
+$("#plus").onclick = () => scale(1.25);
+$("#minus").onclick = () => scale(0.8);
+$("#rotate").onclick = () => {
+  yaw += Math.PI / 2;
+  overhead();
+};
+canvas.onwheel = (e) => {
+  if (!walking) scale(Math.exp(-e.deltaY * 0.001));
+};
+function ground(e) {
+  ray.setFromCamera(
+    {
+      x: (e.clientX / innerWidth) * 2 - 1,
+      y: 1 - (e.clientY / innerHeight) * 2,
+    },
+    cam,
+  );
+  return ray.ray.intersectPlane(plane, new V());
+}
+function tile(e) {
+  let { x, z } = ground(e);
+  let closest = Infinity,
+    hit;
+  for (const lot of lots) {
+    const p = ray.ray.intersectBox(lot.bounds, new V());
+    if (p && p.distanceTo(cam.position) < closest) {
+      closest = p.distanceTo(cam.position);
+      hit = lot;
+    }
+  }
+  if (hit) return [hit.x, hit.z];
+  return [Math.round(x / 10), Math.round(z / 10)];
+}
+function hint() {
+  $("#hint").textContent = walking
+    ? "WASD・矢印で移動　ドラッグで見回す"
+    : tool
+      ? names[tool] +
+        "　" +
+        (tool === 6 ? "建物・道路を選択" : fmt(cost[tool]) + " コイン")
+      : "";
+}
+function message(text) {
+  clearTimeout(timer);
+  $("#hint").textContent = text;
+  timer = setTimeout(hint, 2400);
+}
+function select(n) {
+  tool = n;
+  tools.forEach((b, i) => b.classList.toggle("active", i === n));
+  marker.visible = false;
+  clearTimeout(timer);
+  hint();
+}
+select(0);
+function build(x, z) {
+  if (!tool && z >= 6 && z <= 7 && spots.some((s) => s.x === x * 10))
+    return visit(spots.findIndex((s) => s.x === x * 10));
+  if (!land(x, z)) return message("街の範囲外です");
+  const t = at(x, z);
+  if (!tool)
+    return message(
+      t
+        ? names[t] +
+            (t > 1 && t !== 5 && !links(x, z).some(Boolean)
+              ? "　道路が必要です"
+              : "")
+        : x === 4
+          ? "川　道路で橋を架けられます"
+          : "空き地　建設できます",
+    );
+  if (tool !== 6) {
+    if (t) return message("先に撤去してください");
+    if (x === 4 && tool !== 1) return message("川には道路だけを建設できます");
+    if (state.money < cost[tool]) return message("資金が足りません");
+    state.tiles[[x, z]] = tool;
+    state.money -= cost[tool];
+    if (tool > 1 && tool < 5 && !links(x, z).some(Boolean))
+      message("隣に道路を敷くと利用できます");
+  } else {
+    if (!t) return message("撤去するものがありません");
+    delete state.tiles[[x, z]];
+    state.money += cost[t] / 2;
+    message(names[t] + "を撤去　+" + cost[t] / 2);
+  }
+  rebuild();
+  save();
+}
+canvas.onpointerdown = (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  drag = {
+    x: e.clientX,
+    y: e.clientY,
+    p: walking ? null : ground(e),
+    moved: false,
+  };
+};
+canvas.onpointermove = (e) => {
+  if (drag) {
+    let dx = e.clientX - drag.x,
+      dy = e.clientY - drag.y;
+    if (Math.hypot(dx, dy) > 4 || drag.moved) {
+      drag.moved = true;
+      if (walking) {
+        angle -= dx * 0.006;
+        pitch = T.MathUtils.clamp(pitch + dy * 0.004, -0.25, 0.9);
+      } else {
+        focus.add(drag.p.clone().sub(ground(e)));
+        limit();
+        overhead();
+        drag.p = ground(e);
+      }
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+      marker.visible = false;
+      return;
+    }
+  }
+  if (walking || !tool) return;
+  let [x, z] = tile(e);
+  marker.visible = land(x, z);
+  marker.position.set(
+    x * 10,
+    (lots.find((l) => l.x === x && l.z === z)?.bounds.max.y || 0) + 0.18,
+    z * 10,
+  );
+  marker.material.color.set(tool === 6 || at(x, z) ? 0xff5632 : 0x00ffcd);
+};
+canvas.onpointerup = (e) => {
+  if (drag && !drag.moved && !walking) build(...tile(e));
+  drag = null;
+  marker.visible = false;
+};
+canvas.onpointercancel = () => (drag = null);
+canvas.onpointerleave = () => (marker.visible = false);
+function limit() {
+  focus.x = T.MathUtils.clamp(focus.x, -100, 100);
+  focus.z = T.MathUtils.clamp(focus.z, -100, 65);
+}
+origin(0, 0);
+box(0, 1, 0, 0.78, 0.83, 0.54, 0xffad12);
+box(0, 1.68, 0, 1.04, 1.02, 0.99, 0xffce99, 1);
+box(0, 1.83, 0.12, 1.1, 1, 0.99, 0x593732, 1);
+box(0, 2.06, 0, 1.22, 0.57, 1.21, 0xeb3f30, 1);
+box(0, 2, -0.44, 1.15, 0.08, 0.85, 0xdf3626);
+box(0, 1, 0.34, 0.64, 0.73, 0.38, 0x0185aa);
+box(0, 0.92, 0.56, 0.51, 0.33, 0.09, 0x075376);
+for (let i of [-1, 1]) {
+  box(0.18 * i, 1.68, -0.46, 0.085, 0.14, 0.06, 0x3b2822);
+  box(0.48 * i, 1, 0, 0.22, 0.63, 0.32, 0xffca39);
+  box(0.48 * i, 0.67, 0, 0.22, 0.23, 0.28, 0xffcd95);
+}
+const avatar = finish(),
+  legs = [];
+for (let i of [-1, 1]) {
+  box(0.2 * i, -0.29, 0, 0.32, 0.6, 0.39, 0x245386);
+  box(0.2 * i, -0.55, -0.06, 0.34, 0.22, 0.56, 0xffffff);
+  let leg = finish();
+  leg.position.y = 0.69;
+  avatar.add(leg);
+  legs.push(leg);
+}
+avatar.traverse((o) => (o.castShadow = false));
+avatar.visible = false;
+scene.add(avatar);
+function clear(x, z) {
+  if (z >= 55) {
+    const pier = spots.find((s) => Math.abs(s.x - x) < 5.3);
+    if (!pier || z > 70.2) return false;
+    if (pier.x === -30) return Math.hypot(x + 30, z - 66) > 3;
+    return pier.x !== 0 || z < 62.8;
+  }
+  let i = Math.round(x / 10),
+    j = Math.round(z / 10),
+    t = at(i, j);
+  if (!land(i, j) || (i === 4 && !t)) return false;
+  let gap = Math.max(Math.abs(x - i * 10), Math.abs(z - j * 10));
+  return ![2, 3, 4].includes(t) || gap > (t === 2 ? 3.45 : 4.02);
+}
+function walk() {
+  walking = !walking;
+  document.body.classList.toggle("walking", walking);
+  avatar.visible = walking;
+  $("#walk span").textContent = walking ? "俯瞰に戻る" : "散歩する";
+  if (walking) {
+    const near = (
+      roads.length
+        ? roads
+        : Array.from({ length: 21 }, (_, i) => [i - 10, 0]).filter(([x, z]) =>
+            clear(x * 10, z * 10),
+          )
+    )
+      .map(([x, z]) => new V(x * 10, 0, z * 10))
+      .sort((a, b) => a.distanceTo(focus) - b.distanceTo(focus));
+    avatar.position.copy(near[0] || new V(-104.6, 0, 54.6));
+    const unseen = spots.findIndex((_, i) => !state.visits.includes(i));
+    destination = Math.max(0, unseen);
+    angle = 0.12;
+    pitch = 0.24;
+    avatar.rotation.y = angle;
+    scene.fog = new T.Fog(0xc2eeff, 42, 144);
+  } else {
+    focus.copy(avatar.position);
+    scene.fog = null;
+  }
+  select(0);
+  keys = {};
+  drag = null;
+}
+$("#walk").onclick = walk;
+window.onkeydown = (e) => {
+  if (dialog.open) return;
+  keys[e.code] = true;
+  if (e.code === "Escape") walking ? walk() : select(0);
+};
+window.onkeyup = (e) => delete keys[e.code];
+window.onblur = () => (keys = {});
+for (let [i, k] of ["Up", "Left", "Down", "Right"].entries()) {
+  const b = document.createElement("button");
+  b.textContent = "↑←↓→"[i];
+  b.onpointerdown = (e) => {
+    b.setPointerCapture(e.pointerId);
+    keys["Arrow" + k] = true;
+  };
+  b.onpointerup = b.onpointercancel = () => delete keys["Arrow" + k];
+  $("#pad").append(b);
+}
+let step = 0;
+function move(dt) {
+  const x =
+    Number(!!(keys.KeyD || keys.ArrowRight)) -
+    Number(!!(keys.KeyA || keys.ArrowLeft));
+  const z =
+    Number(!!(keys.KeyS || keys.ArrowDown)) -
+    Number(!!(keys.KeyW || keys.ArrowUp));
+  const delta = new V(x, 0, z)
+    .normalize()
+    .applyAxisAngle(new V(0, 1, 0), walking ? angle : yaw);
+  if (!walking) {
+    focus.addScaledVector(delta, dt * span * 0.56);
+    limit();
+    overhead();
+    return;
+  }
+  let p = avatar.position;
+  if (x || z) {
+    step += dt * 10;
+    avatar.rotation.y = Math.atan2(-delta.x, -delta.z);
+    delta.multiplyScalar(dt * 8);
+    if (clear(p.x + delta.x, p.z)) p.x += delta.x;
+    if (clear(p.x, p.z + delta.z)) p.z += delta.z;
+  } else step = 0;
+  legs[0].rotation.x = Math.sin(step) * 0.56;
+  legs[1].rotation.x = -legs[0].rotation.x;
+  let back = new V(Math.sin(angle), 0, Math.cos(angle)),
+    d = 6.4;
+  for (let i = 0.35; i < d; i += 0.22)
+    if (!clear(p.x + back.x * i, p.z + back.z * i)) {
+      d = Math.max(0.6, i - 0.24);
+      break;
+    }
+  eye.position.copy(p).addScaledVector(back, d);
+  eye.position.y = 2.3 + d * Math.tan(pitch);
+  const coast = T.MathUtils.smoothstep(p.z, 52, 55.6);
+  const fov = 62 + 26 * coast;
+  if (eye.fov !== fov) {
+    eye.fov = fov;
+    eye.updateProjectionMatrix();
+  }
+  eye.lookAt(
+    p.clone().add(new V(0, 1.85 + coast * 1.9 * Math.min(1, d / 6.4), 0)),
+  );
+  avatar.visible = d > 1.4;
+  guide();
+}
+function setSpeed(n) {
+  speed = n;
+  document
+    .querySelectorAll("#time button")
+    .forEach((b, i) => b.classList.toggle("active", [0, 1, 3][i] === speed));
+}
+document
+  .querySelectorAll("#time button")
+  .forEach((b, i) => (b.onclick = () => setSpeed([0, 1, 3][i])));
+setSpeed(1);
+function show(html) {
+  keys = {};
+  $("article").innerHTML = html;
+  dialog.showModal();
+}
+$("#close").onclick = () => dialog.close();
+$("#town").onclick = () => {
+  show(
+    '<h2>街の名前</h2><form><input maxlength="6" required><button>変更する</button></form>',
+  );
+  $("input").value = state.name;
+  $("form").onsubmit = (e) => {
+    e.preventDefault();
+    state.name = $("input").value.trim() || state.name;
+    stats();
+    save();
+    dialog.close();
+  };
+};
+$("#stats").onclick = () =>
+  show(
+    "<h2>街のようす</h2>1日の収支　" +
+      (income >= 0 ? "+" : "") +
+      income +
+      " コイン<p>人口　" +
+      state.pop +
+      " 人 → " +
+      target +
+      " 人</p>住宅と働く場所を道路沿いに増やすと人口が伸びます。公園やお店が増えると満足度が上がり、移住が早くなります。",
+  );
+$("#settings").onclick = () => {
+  show(
+    '<h2>遊び方・設定</h2>ドラッグで街を移動。建設メニューから施設を選び、空き地を押します。撤去すると建設費の半分が戻ります。<p>散歩中は矢印キーや WASD で移動し、ドラッグで見回します。</p>進行状況はこのブラウザに自動保存されます。<button id="home">中心に戻る</button><button class="danger" id="reset">街を初期化する</button>',
+  );
+  $("#home").onclick = () => {
+    if (walking) walk();
+    focus.set(-7, 0, 10);
+    yaw = 0.65;
+    zoom = 1;
+    resize();
+    dialog.close();
+  };
+  $("#reset").onclick = () => {
+    show(
+      '<h2>街を初期化しますか？</h2>今の街は失われます。<button class="danger" id="yes">初期化する</button><button id="no">キャンセル</button>',
+    );
+    $("#no").onclick = () => dialog.close();
+    $("#yes").onclick = () => {
+      state = initial();
+      save();
+      location.reload();
+    };
+  };
+};
+// Keep the input loop responsive when the software renderer is busy.
+let pendingFrame;
+let last = performance.now();
+renderer.setAnimationLoop((now) => {
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.12));
+  last = now;
+  if (!dialog.open) {
+    dayTime += dt * speed;
+    if (dayTime >= 12) {
+      dayTime -= 12;
+      state.day++;
+      state.money = Math.max(0, state.money + income);
+      state.pop +=
+        Math.sign(target - state.pop) *
+        Math.min(Math.abs(target - state.pop), Math.round(happy / 5));
+      stats();
+      save();
+    }
+    spin(dt * speed);
+    traffic(dt);
+    move(dt);
+  }
+  if (software && pendingFrame) {
+    if (gl.clientWaitSync(pendingFrame, 0, 0) === gl.TIMEOUT_EXPIRED) return;
+    gl.deleteSync(pendingFrame);
+  }
+  renderer.render(scene, walking ? eye : cam);
+  if (software) {
+    pendingFrame = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+  }
+});
