@@ -1,4 +1,4 @@
-import { litMaterial } from "./lighting";
+import { litMaterial } from "./lighting.js";
 import * as T from "three";
 const geometries = [
   new T.BoxGeometry(),

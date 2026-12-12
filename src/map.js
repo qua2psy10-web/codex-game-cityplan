@@ -1,8 +1,23 @@
+import { lineAt, trainPosition } from "./rail";
 // A small Canvas 2D renderer for browsers without WebGL 2.
 // Match the orthographic camera so that building and picking use the same grid.
 export function drawMap(
   ctx,
-  { level, at, links, focus, span, yaw, avatar, cars, marker, walking, spots },
+  {
+    lines,
+    startStation,
+    level,
+    at,
+    links,
+    focus,
+    span,
+    yaw,
+    avatar,
+    cars,
+    marker,
+    walking,
+    spots,
+  },
 ) {
   const { width: w, height: h } = ctx.canvas;
   const scale = h / span,
@@ -58,15 +73,40 @@ export function drawMap(
           if (up || down) rect(X - 0.11, Z + k - 1, 0.22, 2, "white");
           if (left || right) rect(X + k - 1, Z - 0.11, 2, 0.22, "white");
         }
-      } else objects.push([...project(X, Z), t]);
+      } else if (!lineAt(lines, x, z)) objects.push([...project(X, Z), t]);
     }
+  for (const line of lines) {
+    const { distance } = trainPosition(line);
+    ctx.save();
+    ctx.translate(line.x * 10, line.z * 10);
+    if (line.vertical) ctx.rotate(Math.PI / 2);
+    const end = line.length * 10;
+    rect(-5, -2, end + 10, 4, "#455361");
+    for (const s of [-1, 1]) {
+      rect(-5, s, end + 10, 0.35, "#c2c9ca");
+      for (const u of [0, end]) rect(u - 5, s * 3.5 - 1.5, 10, 3, "#03bba3");
+    }
+    for (const k of [-3.55, 3.55]) {
+      rect(distance + k - 3.3, -1.7, 6.6, 3.4, "white");
+      rect(distance + k - 2.6, -0.9, 5.2, 1.8, "#24bebb");
+    }
+    ctx.restore();
+  }
+  if (startStation)
+    rect(startStation[0] * 10 - 5, startStation[1] * 10 - 5, 10, 10, "#ffbf26");
   for (const { x } of spots) {
     rect(x - 6, 55, 12, 16, "#dca76d");
     objects.push([...project(x, 66), x < 0 ? 6 : x === 0 ? 7 : 8]);
   }
   for (const { position: p } of cars) rect(p.x - 1, p.z - 1, 2, 2, "#ffca36");
   if (marker.visible)
-    rect(marker.position.x - 5, marker.position.z - 5, 10, 10, "#06fff677");
+    rect(
+      marker.position.x - 5 * marker.scale.x,
+      marker.position.z - 5 * marker.scale.z,
+      10 * marker.scale.x,
+      10 * marker.scale.z,
+      "#" + marker.material.color.getHexString() + "77",
+    );
   if (walking)
     objects.push([...project(avatar.position.x, avatar.position.z), 9]);
   for (const [x, y, t] of objects.sort((a, b) => a[1] - b[1])) {
@@ -141,6 +181,11 @@ export function drawMap(
   rect(0, 0, w, h, "#061346");
   ctx.globalAlpha = 1;
   if (!lights) return;
+  for (const line of lines) {
+    const { x, z } = trainPosition(line);
+    const [a, b] = project(x, z);
+    circle(a, b, scale * 1.55, "#ffdd74");
+  }
   ctx.globalAlpha = lights;
   for (const [x, y, t] of objects) {
     ctx.setTransform(scale, 0, 0, scale, x, y);

@@ -1,3 +1,13 @@
+import {
+  railway,
+  carriage,
+  plan,
+  lineAt,
+  checkLine,
+  starter,
+  fares,
+  trainPosition,
+} from "./rail";
 import { cityLights, lightLevels } from "./lighting";
 import { drawMap } from "./map";
 import { harbor, spots } from "./harbor";
@@ -63,7 +73,16 @@ sun.shadow.normalBias = 0.045;
 sun.shadow.bias = -0.00018;
 const hemi = new T.HemisphereLight(0xfffaff, 0xffe4f3, 1.86);
 scene.add(sun, hemi);
-const names = ["選択", "道路", "住宅", "商業", "オフィス", "公園", "撤去"],
+const names = [
+    "選択",
+    "道路",
+    "住宅",
+    "商業",
+    "オフィス",
+    "公園",
+    "撤去",
+    "鉄道",
+  ],
   cost = [0, 100, 800, 1200, 2000, 500, 0];
 const tools = names.map((n, i) => {
   let b = document.createElement("button");
@@ -71,6 +90,7 @@ const tools = names.map((n, i) => {
   if (i && renderer) {
     origin(0, 0);
     if (i === 1) road([true, false, true, false]);
+    else if (i === 7) carriage();
     else if (i === 6) {
       const yellow = 0xffad00;
       for (let k of [-2, 2]) box(k, 1, 0, 1.6, 2, 6, 0x34383f);
@@ -82,7 +102,7 @@ const tools = names.map((n, i) => {
     } else building(i);
     let model = finish();
     scene.add(model);
-    let size = i === 4 ? 12 : 8;
+    let size = i === 4 ? 12 : i === 7 ? 5 : 8;
     let camera = new T.OrthographicCamera(
       -size * 1.21,
       size * 1.21,
@@ -102,13 +122,14 @@ const tools = names.map((n, i) => {
   if (i && !renderer)
     icon =
       '<span class="symbol">' +
-      ["", "▥", "⌂", "▤", "▦", "♣", "×"][i] +
+      ["", "▥", "⌂", "▤", "▦", "♣", "×", "🚆"][i] +
       "</span>";
   b.innerHTML = icon + n;
-  b.onclick = () => select(i);
+  b.onclick = () => (i === 7 ? railMenu() : select(i));
   $("nav").append(b);
   return b;
 });
+$("nav").append(tools[6]);
 $("#walk i").dataset.lucide = "footprints";
 createIcons({
   icons: {
@@ -174,6 +195,11 @@ let state = initial();
 try {
   state = JSON.parse(localStorage.getItem(key)) || state;
 } catch {}
+state.lines ??= starter(state.tiles);
+state.nextLine ??= state.lines.length + 1;
+const trains = railway(scene, !!renderer);
+const railIncome = () =>
+  state.lines.reduce((sum, line) => sum + fares(line, state.tiles), 0);
 state.light ??= "auto";
 state.phase ??= 8;
 const lighting = renderer ? cityLights(scene, sun, hemi) : null;
@@ -256,6 +282,7 @@ function guide() {
     "rotate(" + (angle + Math.atan2(dx, -dz)) + "rad)";
 }
 function visit(i) {
+  if (riding) leaveTrain();
   dialog.close();
   if (!walking) walk();
   destination = i;
@@ -347,7 +374,10 @@ function stats() {
     ),
   );
   income =
-    Math.round(state.pop * 0.18 + Math.min(jobs, state.pop) * 0.14) - r - p * 4;
+    Math.round(state.pop * 0.18 + Math.min(jobs, state.pop) * 0.14) -
+    r -
+    p * 4 +
+    railIncome();
   $("#city").textContent = state.name;
   $("#money").textContent = fmt(state.money);
   $("#pop").textContent = fmt(state.pop);
@@ -357,6 +387,8 @@ function stats() {
     date.getUTCMonth() + 1 + "月" + date.getUTCDate() + "日";
 }
 function rebuild() {
+  trains.sync(state.lines);
+  trains.step(state.lines, 0);
   if (map) {
     roads = Object.entries(state.tiles)
       .filter(([, t]) => t === 1)
@@ -430,7 +462,7 @@ function rebuild() {
             );
           }
         }
-      } else if (x !== 4) {
+      } else if (x !== 4 && !lineAt(state.lines, x, z)) {
         let n = rand() * (Math.abs(x) > 5 || z < -5 ? 7 : 3);
         for (let i = 0; i < n; i++)
           tree(
@@ -565,7 +597,7 @@ $("#rotate").onclick = () => {
   overhead();
 };
 canvas.onwheel = (e) => {
-  if (!walking) scale(Math.exp(-e.deltaY * 0.001));
+  if (!walking && !riding) scale(Math.exp(-e.deltaY * 0.001));
 };
 function ground(e) {
   ray.setFromCamera(
@@ -579,6 +611,18 @@ function ground(e) {
 }
 function tile(e) {
   let { x, z } = ground(e);
+  if (!tool && !map) {
+    const hitRail = ray.ray.intersectPlane(
+      new T.Plane(new V(0, 1, 0), -6),
+      new V(),
+    );
+    if (hitRail) {
+      const a = Math.round(hitRail.x / 10),
+        b = Math.round(hitRail.z / 10);
+      if (lineAt(state.lines, a, b)) return [a, b];
+    }
+  }
+  if (tool === 7) return [Math.round(x / 10), Math.round(z / 10)];
   let closest = Infinity,
     hit;
   for (const lot of lots) {
@@ -591,7 +635,164 @@ function tile(e) {
   if (hit) return [hit.x, hit.z];
   return [Math.round(x / 10), Math.round(z / 10)];
 }
+let startStation = null,
+  riding = null;
+const startMarker = new T.Mesh(
+  new T.BoxGeometry(9.8, 0.28, 9.8),
+  new T.MeshBasicMaterial({ color: 0xffc324, transparent: true, opacity: 0.8 }),
+);
+startMarker.visible = false;
+scene.add(startMarker);
+function railMenu() {
+  select(0);
+  show(
+    '<h2>みなと鉄道</h2><button id="newLine">＋ 新しい路線を建設</button><p>道路や空き地の上に、縦か横にまっすぐ高架線を通します。2駅で2,000コイン、線路は1マス300コインです。</p>' +
+      state.lines
+        .map(
+          (line) =>
+            '<button class="spot service">' +
+            line.id +
+            "号線　+" +
+            fares(line, state.tiles) +
+            " / 日<span>乗車・管理 →</span></button>",
+        )
+        .join(""),
+  );
+  $("#newLine").onclick = () => {
+    dialog.close();
+    select(7);
+  };
+  document
+    .querySelectorAll(".service")
+    .forEach((b, i) => (b.onclick = () => manageLine(state.lines[i])));
+}
+function manageLine(line) {
+  const refund = line.free ? 0 : line.price / 2;
+  show(
+    "<h2>みなと鉄道 " +
+      line.id +
+      "号線</h2>2駅 ・ " +
+      line.cells.length +
+      "マス ・ 運賃収入 +" +
+      fares(line, state.tiles) +
+      ' / 日<p>駅の周囲2マスにある住宅・商業施設・オフィス1棟につき、毎日5コインを受け取れます。</p><button id="ride">' +
+      (map ? "列車を追う" : "列車に乗る") +
+      '</button><button id="locate" class="spot">路線を表示</button><button class="danger" id="retire">路線を撤去</button>',
+  );
+  $("#locate").onclick = () => {
+    dialog.close();
+    select(0);
+    const last = line.cells.at(-1);
+    focus.set((line.x + last[0]) * 5, 0, (line.z + last[1]) * 5);
+    zoom = Math.min(1.25, 90 / (line.length * 10 + 20));
+    resize();
+    overhead();
+  };
+  $("#retire").onclick = () => {
+    show(
+      "<h2>" +
+        line.id +
+        "号線を撤去しますか？</h2>両駅と線路を撤去し、" +
+        fmt(refund) +
+        'コインが戻ります。下の道路は残ります。<button class="danger" id="confirmRemove">撤去する</button>',
+    );
+    $("#confirmRemove").onclick = () => {
+      state.lines = state.lines.filter((item) => item !== line);
+      state.money += refund;
+      dialog.close();
+      select(0);
+      rebuild();
+      save();
+    };
+  };
+  $("#ride").onclick = () => {
+    dialog.close();
+    select(0);
+    riding = line;
+    document.body.classList.add("riding");
+    $("#walk span").textContent = "降りる";
+    scene.fog = new T.Fog(0xc2eeff, 42, 144);
+    angle = 0;
+    pitch = 0.08;
+    if (!speed) setSpeed(1);
+    trainView();
+  };
+}
+function trainView() {
+  const p = trainPosition(riding);
+  if (map) {
+    angle = 0;
+  }
+  const axis = riding.vertical ? 0 : Math.PI / 2;
+  const facing = axis + (p.dir < 0 ? Math.PI : 0);
+  eye.position.set(
+    p.x + Math.sin(facing) * 6.96,
+    8.23,
+    p.z + Math.cos(facing) * 6.96,
+  );
+  eye.fov = 75;
+  eye.updateProjectionMatrix();
+  eye.rotation.set(-pitch, facing + Math.PI + angle, 0, "YXZ");
+  const label =
+    riding.id +
+    "号線　" +
+    (p.dir > 0 ? "終点方面" : "始発駅方面") +
+    (map ? "　列車を追跡中" : "　ドラッグで見回す");
+  if ($("#hint").textContent !== label) $("#hint").textContent = label;
+}
+function leaveTrain() {
+  const p = trainPosition(riding);
+  riding = null;
+  document.body.classList.remove("riding");
+  $("#walk span").textContent = "散歩する";
+  focus.set(p.x, 0, p.z);
+  scene.fog = null;
+  hint();
+  overhead();
+}
+function addStation(x, z) {
+  if (!startStation) {
+    if (x === 4 || at(x, z) > 1 || lineAt(state.lines, x, z))
+      return message("始発駅は空き地か道路に設置できます");
+    startStation = [x, z];
+    startMarker.visible = true;
+    startMarker.position.set(x * 10, 0.33, z * 10);
+    clearTimeout(timer);
+    hint();
+    return;
+  }
+  if (x === startStation[0] && z === startStation[1]) return select(7);
+  const route = plan(startStation, [x, z]);
+  const error = checkLine(route, state.lines, state.tiles);
+  if (error) return message(error);
+  if (state.money < route.price) return message("資金が足りません");
+  show(
+    "<h2>路線を建設</h2>2駅 ・ " +
+      route.cells.length +
+      "マス　" +
+      fmt(route.price) +
+      "コイン<p>運賃収入　+" +
+      fares(route, state.tiles) +
+      ' コイン / 日</p><button id="construct">建設して運行開始</button>',
+  );
+  $("#construct").onclick = () => {
+    route.id = state.nextLine++;
+    state.money -= route.price;
+    state.lines.push(route);
+    dialog.close();
+    select(0);
+    rebuild();
+    save();
+    message(route.id + "号線が開通しました");
+  };
+}
 function hint() {
+  if (tool === 7) {
+    $("#hint").textContent = startStation
+      ? "終点を選択　縦・横に2マス以上"
+      : "鉄道　始発駅を選択（空き地・道路）";
+    return;
+  }
   $("#hint").textContent = walking
     ? "WASD・矢印で移動　ドラッグで見回す"
     : tool
@@ -606,6 +807,8 @@ function message(text) {
   timer = setTimeout(hint, 2400);
 }
 function select(n) {
+  startStation = null;
+  startMarker.visible = false;
   tool = n;
   tools.forEach((b, i) => b.classList.toggle("active", i === n));
   marker.visible = false;
@@ -617,7 +820,13 @@ function build(x, z) {
   if (!tool && z >= 6 && z <= 7 && spots.some((s) => s.x === x * 10))
     return visit(spots.findIndex((s) => s.x === x * 10));
   if (!land(x, z)) return message("街の範囲外です");
+  if (tool === 7) return addStation(x, z);
+  const line = lineAt(state.lines, x, z);
+  if (line && !tool) return manageLine(line);
+  if (line && tool > 1 && tool !== 6)
+    return message("高架下には道路を建設できます");
   const t = at(x, z);
+  if (line && tool === 6 && !t) return manageLine(line);
   if (!tool)
     return message(
       t
@@ -651,7 +860,7 @@ canvas.onpointerdown = (e) => {
   drag = {
     x: e.clientX,
     y: e.clientY,
-    p: walking ? null : ground(e),
+    p: walking || riding ? null : ground(e),
     moved: false,
   };
 };
@@ -661,7 +870,7 @@ canvas.onpointermove = (e) => {
       dy = e.clientY - drag.y;
     if (Math.hypot(dx, dy) > 4 || drag.moved) {
       drag.moved = true;
-      if (walking) {
+      if (walking || riding) {
         angle -= dx * 0.006;
         pitch = T.MathUtils.clamp(pitch + dy * 0.004, -0.25, 0.9);
       } else {
@@ -676,18 +885,50 @@ canvas.onpointermove = (e) => {
       return;
     }
   }
-  if (walking || !tool) return;
+  if (walking || riding || !tool) return;
   let [x, z] = tile(e);
   marker.visible = land(x, z);
+  marker.scale.set(1, 1, 1);
+  if (startStation && marker.visible) {
+    const line = plan(startStation, [x, z]);
+    if (line) {
+      marker.position.set(
+        (x + startStation[0]) * 5,
+        0.22,
+        (z + startStation[1]) * 5,
+      );
+      marker.scale.set(
+        line.vertical ? 1 : line.cells.length,
+        1,
+        line.vertical ? line.cells.length : 1,
+      );
+      marker.material.color.set(
+        checkLine(line, state.lines, state.tiles) || state.money < line.price
+          ? 0xff5632
+          : 0x00ffcd,
+      );
+      return;
+    }
+    marker.position.set(x * 10, 0.2, z * 10);
+    marker.material.color.set(0xff5632);
+    return;
+  }
   marker.position.set(
     x * 10,
     (lots.find((l) => l.x === x && l.z === z)?.bounds.max.y || 0) + 0.18,
     z * 10,
   );
-  marker.material.color.set(tool === 6 || at(x, z) ? 0xff5632 : 0x00ffcd);
+  marker.material.color.set(
+    tool === 6 ||
+      (tool === 7
+        ? at(x, z) > 1 || lineAt(state.lines, x, z) || x === 4
+        : at(x, z))
+      ? 0xff5632
+      : 0x00ffcd,
+  );
 };
 canvas.onpointerup = (e) => {
-  if (drag && !drag.moved && !walking) build(...tile(e));
+  if (drag && !drag.moved && !walking && !riding) build(...tile(e));
   drag = null;
   marker.visible = false;
 };
@@ -742,6 +983,7 @@ function clear(x, z) {
   return ![2, 3, 4].includes(t) || gap > (t === 2 ? 3.45 : 4.02);
 }
 function walk() {
+  if (riding) return leaveTrain();
   walking = !walking;
   document.body.classList.toggle("walking", walking);
   avatar.visible = walking;
@@ -775,7 +1017,7 @@ $("#walk").onclick = walk;
 window.onkeydown = (e) => {
   if (dialog.open) return;
   keys[e.code] = true;
-  if (e.code === "Escape") walking ? walk() : select(0);
+  if (e.code === "Escape") walking || riding ? walk() : select(0);
 };
 window.onkeyup = (e) => delete keys[e.code];
 window.onblur = () => (keys = {});
@@ -871,7 +1113,9 @@ $("#stats").onclick = () =>
     "<h2>街のようす</h2>1日の収支　" +
       (income >= 0 ? "+" : "") +
       income +
-      " コイン<p>人口　" +
+      " コイン<p>うち鉄道収入　+" +
+      railIncome() +
+      " コイン</p><p>人口　" +
       state.pop +
       " 人 → " +
       target +
@@ -882,7 +1126,7 @@ $("#settings").onclick = () => {
     '<h2>遊び方・設定</h2>ドラッグで街を移動。建設メニューから施設を選び、空き地を押します。撤去すると建設費の半分が戻ります。<p>散歩中は矢印キーや WASD で移動し、ドラッグで見回します。</p>進行状況はこのブラウザに自動保存されます。<button id="home">中心に戻る</button><button class="danger" id="reset">街を初期化する</button>',
   );
   $("#home").onclick = () => {
-    if (walking) walk();
+    if (walking || riding) walk();
     focus.set(-7, 0, 10);
     yaw = 0.65;
     zoom = 1;
@@ -922,7 +1166,9 @@ function frame(now) {
     }
     spin(dt * speed);
     traffic(dt);
-    move(dt);
+    trains.step(state.lines, dt * speed);
+    if (riding) trainView();
+    else move(dt);
   }
   if (software && pendingFrame) {
     if (gl.clientWaitSync(pendingFrame, 0, 0) === gl.TIMEOUT_EXPIRED) return;
@@ -933,15 +1179,17 @@ function frame(now) {
     level.dark > 0.45 ? "night" : level.sunset > 0.45 ? "dusk" : "day";
   if (document.body.dataset.period !== period)
     document.body.dataset.period = period;
-  lighting?.update(level, eye, walking);
+  lighting?.update(level, eye, walking || !!riding);
   avatarMaterial.color.setScalar(1 + 1.6 * level.dark);
   if (map) {
     drawMap(map, {
       level,
       at,
       links,
-      focus: walking ? avatar.position : focus,
-      span: walking ? 48 : span,
+      lines: state.lines,
+      startStation,
+      focus: riding ? trainPosition(riding) : walking ? avatar.position : focus,
+      span: riding ? 66 : walking ? 48 : span,
       yaw: walking ? angle : yaw,
       avatar,
       cars,
@@ -949,7 +1197,7 @@ function frame(now) {
       walking,
       spots,
     });
-  } else renderer.render(scene, walking ? eye : cam);
+  } else renderer.render(scene, walking || riding ? eye : cam);
   document.getElementById("startup")?.remove();
 
   if (software) {

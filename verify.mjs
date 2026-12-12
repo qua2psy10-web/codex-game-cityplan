@@ -90,6 +90,31 @@ try {
   await click("#time button");
   assert.equal(await p.textContent("#goals span"), "街の目標　2 / 3");
   assert.equal((await read()).money, 56600);
+  await p.setViewportSize({ width: 960, height: 600 });
+  await p.waitForFunction(
+    () => document.querySelector("#world").clientWidth === 960,
+  );
+  await click("nav button:nth-child(7)");
+  await click("#newLine");
+  await p.mouse.click(225, 245);
+  await p.mouse.click(414, 328);
+  await click("#construct");
+  assert.equal((await read()).money, 53400);
+  assert.equal((await read()).lines.length, 2);
+  await p.reload();
+  await click("#time button");
+  await click("nav button:nth-child(7)");
+  await click(".service:last-child");
+  await click("#ride");
+  assert.equal(await p.textContent("#walk span"), "降りる");
+  await click("#time button");
+  await click("#walk");
+  await click("nav button:nth-child(7)");
+  await click(".service:last-child");
+  await click("#retire");
+  await click("#confirmRemove");
+  assert.equal((await read()).money, 55000);
+  assert.equal((await read()).lines.length, 1);
   assert.deepEqual(errors, []);
   console.log("PASS");
 } finally {

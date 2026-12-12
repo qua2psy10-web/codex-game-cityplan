@@ -565,3 +565,32 @@ dialog * {
     right: 155px;
   }
 }
+nav button {
+  width: min(7.1vw, 108px);
+}
+.riding nav,
+.riding aside {
+  display: none;
+}
+.riding #hint {
+  bottom: 24px;
+}
+@media (max-width: 940px) {
+  nav button {
+    width: 11.45vw;
+  }
+  .riding #walk {
+    bottom: 16px;
+  }
+  .riding #hint {
+    bottom: 84px;
+  }
+}
+@media (max-width: 580px) {
+  nav button {
+    font-size: clamp(9px, 2.45vw, 13px);
+  }
+  #hint {
+    font-size: 12px;
+  }
+}
