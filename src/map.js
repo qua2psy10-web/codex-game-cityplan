@@ -1,3 +1,4 @@
+import { signal } from "./traffic";
 import { services } from "./services";
 import { lineAt, trainPosition } from "./rail";
 // A small Canvas 2D renderer for browsers without WebGL 2.
@@ -15,7 +16,7 @@ export function drawMap(
     span,
     yaw,
     avatar,
-    cars,
+    flow,
     marker,
     walking,
     spots,
@@ -77,6 +78,36 @@ export function drawMap(
         }
       } else if (!lineAt(lines, x, z)) objects.push([...project(X, Z), t]);
     }
+  for (const n of flow.nodes.values()) {
+    if (n.junction)
+      for (const axis of [0, 1]) {
+        const color = { green: "#13ffa2", red: "#ff3321", amber: "#ffab00" }[
+          signal(n, axis, flow.time)
+        ];
+        const x = n.x * 10 + (axis ? 4 : -4),
+          z = n.z * 10 - 4;
+        circle(x, z, 1, "#243346");
+        circle(x, z, 0.7, color);
+      }
+    if (n.stop)
+      circle(
+        n.x * 10 + (n.route ? 0 : 4),
+        n.z * 10 + (n.route ? 4 : 0),
+        0.9,
+        "#ffbc20",
+      );
+  }
+  for (const c of flow.cars) {
+    ctx.save();
+    ctx.translate(c.x, c.z);
+    ctx.rotate(-c.angle);
+    if (level.lights)
+      rect(-1, c.half, 2, 4, "rgba(255,238,128," + level.lights * 0.46 + ")");
+    rect(-1, -c.half, 2, c.half * 2, c.color);
+    rect(-0.9, c.half - 1.3, 1.8, 0.65, "#283957");
+    if (c.bus) rect(-0.8, -1.7, 1.6, 2.3, "white");
+    ctx.restore();
+  }
   for (const line of lines) {
     const { distance } = trainPosition(line);
     ctx.save();
@@ -100,7 +131,7 @@ export function drawMap(
     rect(x - 6, 55, 12, 16, "#dca76d");
     objects.push([...project(x, 66), x < 0 ? 6 : x === 0 ? 7 : 8]);
   }
-  for (const { position: p } of cars) rect(p.x - 1, p.z - 1, 2, 2, "#ffca36");
+
   if (marker.visible)
     rect(
       marker.position.x - 5 * marker.scale.x,

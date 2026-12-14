@@ -1,3 +1,5 @@
+import { streets, advanceTraffic, period } from "./traffic";
+import { streetFurniture, trafficView } from "./traffic-view";
 import { services, kinds, coverage } from "./services";
 import { civicBuilding } from "./civic-models";
 import { residents, advance, conversation, network } from "./residents";
@@ -38,7 +40,7 @@ import {
   Footprints,
   MousePointer2,
 } from "lucide";
-import { box, tree, origin, finish, rand, road, building, car } from "./models";
+import { box, tree, origin, finish, rand, road, building } from "./models";
 const $ = (s) => document.querySelector(s),
   canvas = $("#world"),
   dialog = $("dialog");
@@ -377,7 +379,7 @@ let speed = 1,
   walking = false,
   tool = 0,
   world,
-  cars = [],
+  flow,
   target = 0,
   happy = 0,
   income = 0,
@@ -417,15 +419,23 @@ function populate() {
   people = residents(state);
   advance(people, state);
 }
+const drawTraffic = renderer ? trafficView(scene) : null;
 function rebuild() {
   report = coverage(state.tiles, network(state).places);
   populate();
   trains.sync(state.lines);
   trains.step(state.lines, 0);
+  roads = Object.entries(state.tiles)
+    .filter(([, t]) => t === 1)
+    .map(([p]) => p.split(",").map(Number));
+  if (
+    !flow ||
+    flow.nodes.size !== roads.length ||
+    roads.some((p) => !flow.nodes.has(p.join()))
+  )
+    flow = streets(roads);
+  advanceTraffic(flow, state, 0);
   if (map) {
-    roads = Object.entries(state.tiles)
-      .filter(([, t]) => t === 1)
-      .map(([p]) => p.split(",").map(Number));
     stats();
     return;
   }
@@ -433,8 +443,7 @@ function rebuild() {
     scene.remove(world);
     world.children.forEach((m) => m.dispose());
   }
-  cars.forEach((m) => m.children.forEach((child) => child.dispose()));
-  roads = [];
+
   lots = [];
   const chunks = [];
   for (let x = -10; x <= 10; x++)
@@ -463,7 +472,7 @@ function rebuild() {
       }
       if (t === 1) {
         road(links(x, z), x === 4);
-        roads.push([x, z]);
+        streetFurniture(flow.nodes.get(x + "," + z));
       } else if (t) {
         const h = services[t] ? civicBuilding(t) : building(t);
         if (h) {
@@ -539,41 +548,26 @@ function rebuild() {
   scene.add(world);
   lighting.streets(roads, links);
   renderer.shadowMap.needsUpdate = true;
-  for (const c of cars) scene.remove(c);
-  cars = [];
-  roads.forEach(([x, z], i) => {
-    if (i % 5) return;
-    const a = links(x, z).findIndex(Boolean);
-    if (a < 0) return;
-    origin(0, 0);
-    car([0xff5844, 0xffca14, 0xfaf9ee, 0x38bbfa, 0x29dba3][(i / 5) % 5]);
-    const m = finish();
-    m.children.forEach((child) => (child.castShadow = false));
-    Object.assign(m.userData, { x, z, a, t: Math.random() });
-    cars.push(m);
-    scene.add(m);
-  });
   stats();
 }
-function traffic(dt) {
-  for (let m of cars) {
-    const u = m.userData;
-    u.t += dt * speed * 0.46;
-    if (u.t >= 1) {
-      u.x += dirs[u.a][0];
-      u.z += dirs[u.a][1];
-      u.t--;
-      let options = [0, 1, 3, 2].map((k) => (k + u.a) % 4);
-      u.a = options.find((a) => links(u.x, u.z)[a]);
-    }
-    const [a, b] = dirs[u.a];
-    m.position.set(
-      (u.x + a * u.t) * 10 + b * 1.56,
-      0.05,
-      (u.z + b * u.t) * 10 - a * 1.56,
-    );
-    m.rotation.y = (u.a * Math.PI) / 2;
-  }
+function trafficReport() {
+  const bus = flow.cars.find((c) => c.bus);
+  const count = (reason) => flow.cars.filter((c) => c.reason === reason).length;
+  const label = {
+    day: "昼間",
+    rush: "通勤ラッシュ",
+    night: "夜間",
+    dusk: "夕方",
+  }[period(state)];
+  const route = bus
+    ? "みなとバス　" +
+      (flow.axis ? "東西" : "南北") +
+      "線　" +
+      flow.route.filter((n) => n.stop).length +
+      "停留所" +
+      (bus.reason === "停車" ? "（停車中）" : "")
+    : "道路を直線で5マス以上つなぐとバスが走ります。";
+  return `<p>道路交通　${label}<br>乗用車 ${flow.cars.length - Number(!!bus)}台　信号待ち ${count("信号")}台<br>車列待ち ${count("車列")}台　歩行者待ち ${count("横断")}台</p><p>${route}</p>${bus && !walking && !riding ? '<button id="findBus">バスの位置を見る</button>' : ""}`;
 }
 const spin = harbor(scene);
 spin(0);
@@ -974,6 +968,17 @@ function build(x, z, confirmed = false) {
   if (line && tool > 1 && tool !== 6)
     return message("高架下には道路を建設できます");
   const t = at(x, z);
+  if (!tool && t === 1) {
+    const n = flow.nodes.get(x + "," + z);
+    return show(
+      "<h2>" +
+        (n.stop ? "バス停" : n.junction ? "信号交差点" : "道路") +
+        "</h2>" +
+        (n.route !== undefined ? "みなとバスの運行区間です。" : "") +
+        trafficReport() +
+        "バスは最も長い直線道路を往復します。黄色い標識が停留所です。",
+    );
+  }
   if (!tool && services[t]) return inspectService(t, x, z);
   if (line && tool === 6 && !t) return manageLine(line);
   if (!tool)
@@ -1360,6 +1365,16 @@ setSpeed(1);
 function show(html) {
   keys = {};
   $("article").innerHTML = html;
+  if ($("#findBus"))
+    $("#findBus").onclick = () => {
+      const bus = flow.cars.find((c) => c.bus);
+      dialog.close();
+      select(0);
+      focus.set(bus.x, 0, bus.z);
+      zoom = 2.35;
+      resize();
+      overhead();
+    };
   dialog.showModal();
 }
 $("#close").onclick = () => dialog.close();
@@ -1378,7 +1393,9 @@ $("#town").onclick = () => {
 };
 $("#stats").onclick = () =>
   show(
-    "<h2>街のようす</h2>1日の収支　" +
+    "<h2>街のようす</h2>" +
+      trafficReport() +
+      "1日の収支　" +
       (income >= 0 ? "+" : "") +
       income +
       " コイン<p>うち鉄道収入　+" +
@@ -1446,7 +1463,13 @@ function frame(now) {
     advance(people, state);
     nearbyResident();
     spin(dt * speed);
-    traffic(dt);
+    advanceTraffic(
+      flow,
+      state,
+      dt * speed,
+      people,
+      walking ? avatar.position : null,
+    );
     trains.step(state.lines, dt * speed);
     if (riding) trainView();
     else move(dt);
@@ -1460,6 +1483,7 @@ function frame(now) {
     level.dark > 0.45 ? "night" : level.sunset > 0.45 ? "dusk" : "day";
   if (document.body.dataset.period !== period)
     document.body.dataset.period = period;
+  drawTraffic?.(flow, level);
   lighting?.update(level, eye, walking || !!riding);
   drawPeople?.(people, level.dark, walking || !!riding, at);
   avatarMaterial.color.setScalar(1 + 1.6 * level.dark);
@@ -1475,7 +1499,7 @@ function frame(now) {
       span: riding ? 66 : walking ? 48 : span,
       yaw: walking ? angle : yaw,
       avatar,
-      cars,
+      flow,
       marker,
       walking,
       spots,
