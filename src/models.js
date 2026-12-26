@@ -52,10 +52,25 @@ export function finish() {
   batches = {};
   return group;
 }
+let climate = { season: "spring" };
+export function landscape(value) {
+  climate = value;
+}
+export function grass(c) {
+  if (climate.snow) return 0xdfeef9;
+  if (climate.season === "autumn") return c === 0xa2d451 ? 0xdcb558 : 0xd6a64b;
+  return climate.season === "summer" ? 0x79c345 : c;
+}
 export function tree(x, z, s = 1, pink = false) {
-  const c = pink
-    ? choose([0xff91b8, 0xffb8d0])
-    : choose([0x82be30, 0x52aa48, 0xb2d32b, 0x61ae22, 0x369a47]);
+  const c = climate.snow
+    ? choose([0x95baca, 0x82aebe])
+    : climate.season === "autumn"
+      ? choose([0xe84622, 0xfe9221, 0xffbf23, 0xba3323, 0xf37022])
+      : climate.season === "summer"
+        ? choose([0x238351, 0x49b533, 0x158564, 0x84c437])
+        : pink || Math.abs(x + X + Z) % 4 < 1
+          ? choose([0xff91b8, 0xffb8d0])
+          : choose([0x82be30, 0x52aa48, 0xb2d32b, 0x61ae22, 0x369a47]);
   box(x, 1.4 * s, z, 0.43 * s, 2.8 * s, 0.43 * s, wood, 2);
   if (!pink && rand() < 0.23) {
     for (let i = 0; i < 3; i++)
@@ -66,10 +81,12 @@ export function tree(x, z, s = 1, pink = false) {
         (3.6 - i * 0.6) * s,
         3.1 * s,
         (3.6 - i * 0.6) * s,
-        i ? 0x40974b : 0x247553,
+        climate.snow && i ? 0xf4fbff : i ? 0x40974b : 0x247553,
         3,
       );
   } else {
+    if (climate.snow)
+      box(x, 4.1 * s, z, s * 3.53, s * 2.6, s * 3.45, 0xf9ffff, 1, 0.34);
     box(x, 3.4 * s, z, s * 3.6, s * 3.7, s * 3.5, c, 1, 0.34);
     for (let i of [-1, 1])
       box(
@@ -149,7 +166,7 @@ export function building(type) {
     9.95,
     0.14,
     9.95,
-    type === 2 || type === 5 ? 0xa9d754 : 0xe2dad0,
+    type === 2 || type === 5 ? grass(0xa9d754) : 0xe2dad0,
   );
   if (type === 5) {
     box(0, 0.09, 0, 2, 0.08, 10, 0xf8da9f);
@@ -166,6 +183,7 @@ export function building(type) {
   }
   if (type === 2) {
     let roof = choose([0xe85626, 0xfe7930, 0xcf4834, 0x437599, 0xf07730]);
+    if (climate.snow) roof = 0xf5fcff;
     box(
       0,
       2.42,
@@ -211,7 +229,15 @@ export function building(type) {
       }
     }
     box(0, h, 0, 7.4, 0.3, 7.4, white);
-    box(0, h + 0.16, 0, 6.8, 0.05, 6.8, 0x9398a3);
+    box(
+      0,
+      h + 0.16,
+      0,
+      6.8,
+      climate.snow ? 0.33 : 0.05,
+      6.8,
+      climate.snow ? 0xfaffff : 0x9398a3,
+    );
     box(-1, h + 0.71, -1, 3, 1.1, 2.7, white);
     for (let i = 0; i < 2; i++) {
       box(1.8, h + 0.45, i * 1.7 - 1, 1.3, 0.65, 1.3, white);
@@ -233,7 +259,7 @@ export function building(type) {
   }
 }
 export function road(links, bridge = false) {
-  box(0, -0.1, 0, 10, 0.26, 10, 0x646a78);
+  box(0, -0.1, 0, 10, 0.26, 10, climate.wet ? 0x384b63 : 0x646a78);
   const count = links.filter(Boolean).length;
   for (let a = 0; a < 4; a++) {
     let r = (a * Math.PI) / 2,

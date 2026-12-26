@@ -769,3 +769,90 @@ dialog:has(.facility) {
     gap: 8px;
   }
 }
+#weatherFX {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+#climate {
+  position: fixed;
+  top: calc(var(--m) + var(--s) + 62px);
+  right: var(--m);
+  padding: 9px 14px;
+  background: #fffffff7;
+  color: #166e6c;
+  font-size: 16px;
+  box-shadow: 0 3px 12px #15263533;
+  border-radius: 16px;
+}
+.forecast {
+  padding: 14px;
+  background: linear-gradient(115deg, #daf7f6, #e5efff);
+  border-radius: 13px;
+  color: #10566a;
+}
+.forecast span {
+  float: right;
+  font-size: 0.88em;
+  margin-top: 2px;
+}
+article:has(.forecast) {
+  width: min(360px, 74vw);
+  font-size: clamp(13px, 3.7vw, 16px);
+}
+article:has(.forecast) h3 {
+  margin: 15px 0 7px;
+  font-size: 1em;
+}
+article:has(.forecast) p {
+  font-size: 0.85em;
+  color: #567078;
+  margin-bottom: 0;
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+.choices.skies {
+  grid-template-columns: repeat(3, 1fr);
+}
+.choices button {
+  margin: 0;
+  padding: 9px 0;
+  background: #edf3f4;
+  color: #31515b;
+}
+.choices button[aria-pressed="true"] {
+  background: #008d80;
+  color: white;
+}
+@media (max-width: 940px) {
+  #climate {
+    top: calc(var(--m) + 149px);
+    font-size: 13px;
+  }
+}
+@media (max-width: 580px) {
+  #climate {
+    top: 141px;
+    padding: 8px 11px;
+  }
+}
+@media (max-height: 510px) and (min-width: 550px) {
+  #climate {
+    top: calc(var(--m) + var(--s) + 6px);
+    right: 218px;
+    font-size: 12px;
+  }
+}
+@media (max-height: 610px) {
+  dialog:has(.forecast) {
+    max-height: 80dvh;
+    overflow: auto;
+    touch-action: pan-y;
+  }
+  article:has(.forecast) * {
+    touch-action: pan-y;
+  }
+}

@@ -143,7 +143,7 @@ export function cityLights(scene, sun, hemi) {
         spill(lamps, x * 10 - 2.4, 0.27, z * 10 - 2.8, 11, 11);
       }
     },
-    update(level, eye, walking) {
+    update(level, eye, walking, shade) {
       const { dark, sunset, lights } = level;
       sky(scene.background, level);
       if (scene.fog) haze(scene.fog.color, level);
@@ -152,12 +152,16 @@ export function cityLights(scene, sun, hemi) {
       beam(sun.color, level);
       hemi.intensity = 1.86 - 0.46 * sunset - 0.48 * dark;
       sun.intensity = 2.42 - 0.73 * sunset - 1.03 * dark;
+      scene.background.lerp(C(0x778aa0).multiplyScalar(1 - dark * 0.94), shade);
+      if (scene.fog) scene.fog.color.lerp(scene.background, shade);
+      sun.intensity *= 1 - 0.85 * shade;
+      hemi.intensity *= 1 - 0.25 * shade;
       for (const material of litMaterials.values())
         material.emissiveIntensity = lights;
       lamps.visible = harbor.visible = lights > 0;
       glow.opacity = lights * 0.94;
       pool.opacity = lights * 0.56;
-      stars.visible = walking && dark > 0;
+      stars.visible = walking && dark > 0 && !shade;
       stars.position.copy(eye.position);
       stars.material.opacity =
         moon.material.opacity =

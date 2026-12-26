@@ -3,11 +3,17 @@ import * as T from "three";
 // One draw call for the crowd, including moving arms, legs and accessories.
 export function pedestrians(scene) {
   const material = new T.MeshLambertMaterial();
-  const mesh = new T.InstancedMesh(new T.BoxGeometry(), material, 80 * 22);
+  const mesh = new T.InstancedMesh(new T.BoxGeometry(), material, 80 * 24);
   mesh.frustumCulled = false;
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   mesh.count = 0;
-  scene.add(mesh);
+  const umbrellas = new T.InstancedMesh(
+    new T.ConeGeometry(1.18, 0.62, 10),
+    material,
+    80,
+  );
+  umbrellas.frustumCulled = false;
+  scene.add(mesh, umbrellas);
   const root = new T.Object3D(),
     part = new T.Object3D(),
     matrix = new T.Matrix4(),
@@ -22,7 +28,8 @@ export function pedestrians(scene) {
     mesh.setMatrixAt(count, matrix);
     mesh.setColorAt(count++, color.setHex(tint));
   }
-  return (people, dark, walking, at) => {
+  return (people, dark, walking, at, wet) => {
+    umbrellas.count = 0;
     count = 0;
     material.color.setScalar(1 + 1.55 * dark);
     for (const p of people) {
@@ -38,6 +45,23 @@ export function pedestrians(scene) {
       root.rotation.y = p.angle;
       root.scale.setScalar(size);
       root.updateMatrix();
+      if (wet) {
+        box(0.42, 1.9 + bob, 0.45, 0.06, 1.95, 0.06, 0x394661);
+        part.position.set(0.42, 2.8 + bob, 0.45);
+        part.rotation.set(0, 0, 0);
+        part.scale.setScalar(1);
+        part.updateMatrix();
+        umbrellas.setMatrixAt(
+          umbrellas.count,
+          matrix.multiplyMatrices(root.matrix, part.matrix),
+        );
+        umbrellas.setColorAt(
+          umbrellas.count++,
+          color.setHex(
+            [0xff4946, 0x15bfee, 0xffc51b, 0xbb62fb, 0x00cb9b][p.id % 5],
+          ),
+        );
+      }
       box(0, 0.98 + bob, 0, 0.72, 0.83, 0.47, p.color);
       box(0, 1.71 + bob, 0, 0.87, 0.78, 0.79, skin);
       box(0, 2.07 + bob, -0.045, 0.95, 0.27, 0.91, hair);
@@ -110,6 +134,8 @@ export function pedestrians(scene) {
         );
       }
     }
+    umbrellas.instanceMatrix.needsUpdate = true;
+    if (umbrellas.instanceColor) umbrellas.instanceColor.needsUpdate = true;
     mesh.count = count;
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;

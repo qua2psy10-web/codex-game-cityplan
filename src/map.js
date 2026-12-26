@@ -6,6 +6,7 @@ import { lineAt, trainPosition } from "./rail";
 export function drawMap(
   ctx,
   {
+    weather,
     people,
     lines,
     startStation,
@@ -63,12 +64,18 @@ export function drawMap(
         10.1,
         10.1,
         t === 1
-          ? "#646e7e"
+          ? weather.wet
+            ? "#324865"
+            : "#646e7e"
           : t === 3 || t === 4
             ? "#ddd9c6"
-            : (x + z) % 2
-              ? "#9aca61"
-              : "#a6d36b",
+            : weather.snow
+              ? "#e4f3ff"
+              : weather.season === "autumn"
+                ? "#d5ac52"
+                : (x + z) % 2
+                  ? "#9aca61"
+                  : "#a6d36b",
       );
       if (t === 1) {
         const [down, right, up, left] = links(x, z);
@@ -169,7 +176,20 @@ export function drawMap(
       for (const k of t ? [-2, 2] : [0]) {
         rect(k - 0.3, -3, 0.6, 3, "#895939");
         circle(k, -3, 1.9, t ? "#268356" : "#60aa38");
-        circle(k - 0.4, -3.7, 1.45, t ? "#ffaad0" : "#7ac843");
+        circle(
+          k - 0.4,
+          -3.7,
+          1.45,
+          weather.snow
+            ? "#f5fbff"
+            : weather.season === "autumn"
+              ? k
+                ? "#df5322"
+                : "#ffab28"
+              : t && weather.season === "spring"
+                ? "#ffaad0"
+                : "#7ac843",
+        );
       }
     } else if (t <= 4) {
       const n = t === 4 ? 4 : 2;
@@ -181,7 +201,7 @@ export function drawMap(
         ctx.moveTo(-3.7, -4);
         ctx.lineTo(0, -6);
         ctx.lineTo(3.7, -4);
-        ctx.fillStyle = red;
+        ctx.fillStyle = weather.snow ? "#f5fcff" : red;
         ctx.fill();
       }
       if (t === 3)
@@ -230,6 +250,13 @@ export function drawMap(
     circle(x, y, r * 1.12, "#243344");
     circle(x, y, r, "#" + p.color.toString(16).padStart(6, "0"));
     circle(x, y - r * 0.95, r * 0.73, "#ffcf98");
+    if (weather.wet)
+      circle(
+        x,
+        y - r * 1.6,
+        r * 1.85,
+        ["#ffc42a", "#ef4664", "#23bbed"][p.id % 3],
+      );
   }
   if (!lights) return;
   for (const line of lines) {

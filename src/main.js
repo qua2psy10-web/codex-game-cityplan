@@ -1,3 +1,6 @@
+import { climate, calendar, seasons, skies, symbols } from "./climate";
+import { atmosphere, precipitation } from "./atmosphere";
+import { grass, landscape } from "./models";
 import { streets, advanceTraffic, period } from "./traffic";
 import { streetFurniture, trafficView } from "./traffic-view";
 import { services, kinds, coverage } from "./services";
@@ -226,6 +229,50 @@ const railIncome = () =>
 state.light ??= "auto";
 state.phase ??= 8;
 state.lifeTime ??= 0;
+state.season ??= "auto";
+state.weather ??= "auto";
+let weather = climate(state);
+const skyView = renderer ? atmosphere(scene) : null;
+const effects = precipitation($("#weatherFX"));
+function updateWeather() {
+  const previous = weather;
+  weather = climate(state);
+  landscape(weather);
+  $("#climate").textContent =
+    seasons[weather.season] +
+    "　" +
+    symbols[weather.sky] +
+    " " +
+    skies[weather.sky] +
+    "  ︾";
+  if (renderer && weather.landscape !== previous.landscape) buildScenery();
+}
+function weatherMenu() {
+  const options = (key, items) =>
+    Object.entries(items)
+      .map(
+        ([id, name]) =>
+          `<button data-setting="${key}" data-choice="${id}" aria-pressed="${state[key] === id}">${name}</button>`,
+      )
+      .join("");
+  const next = climate(state, state.day + 1);
+  show(`<h2>四季と天候</h2><div class="forecast">${symbols[weather.sky]}　${seasons[weather.season]}の${skies[weather.sky]}　<span>明日　${skies[next.sky]}</span></div>
+    <h3>季節</h3><div class="choices">${options("season", seasons)}</div>
+    <h3>天気</h3><div class="choices skies">${options("weather", skies)}</div>
+    <p>自動にすると季節は街の日付に合わせて移り、天気は2日ごとに決まります。</p><button id="weatherDone">街に戻る</button>`);
+  document.querySelectorAll("[data-setting]").forEach(
+    (b) =>
+      (b.onclick = () => {
+        state[b.dataset.setting] = b.dataset.choice;
+        updateWeather();
+        save();
+        weatherMenu();
+      }),
+  );
+  $("#weatherDone").onclick = () => dialog.close();
+}
+$("#climate").onclick = weatherMenu;
+updateWeather();
 let people = [];
 const drawPeople = renderer ? pedestrians(scene) : null;
 const lighting = renderer ? cityLights(scene, sun, hemi) : null;
@@ -411,7 +458,7 @@ function stats() {
   $("#money").textContent = fmt(state.money);
   $("#pop").textContent = fmt(state.pop);
   $("#happy").textContent = happy + "%";
-  const date = new Date(Date.UTC(2026, 3, 1 + state.day));
+  const date = calendar(state.day);
   $("#date").textContent =
     date.getUTCMonth() + 1 + "月" + date.getUTCDate() + "日";
 }
@@ -435,10 +482,10 @@ function rebuild() {
   )
     flow = streets(roads);
   advanceTraffic(flow, state, 0);
-  if (map) {
-    stats();
-    return;
-  }
+  if (renderer) buildScenery();
+  stats();
+}
+function buildScenery() {
   if (world) {
     scene.remove(world);
     world.children.forEach((m) => m.dispose());
@@ -452,7 +499,15 @@ function rebuild() {
       origin(x * 10, z * 10);
       const t = at(x, z);
       if (!water(x, z)) {
-        box(0, -1.18, 0, 10, 2.36, 10, rand() < 0.5 ? 0xa2d451 : 0x9dd050);
+        box(
+          0,
+          -1.18,
+          0,
+          10,
+          2.36,
+          10,
+          grass(rand() < 0.5 ? 0xa2d451 : 0x9dd050),
+        );
         if (z === 5 || x === 3 || x === 5 || Math.abs(x) === 10 || z === -10) {
           for (let j = 0; j < 6; j++) {
             let horizontal = z === 5 || z === -10;
@@ -548,7 +603,6 @@ function rebuild() {
   scene.add(world);
   lighting.streets(roads, links);
   renderer.shadowMap.needsUpdate = true;
-  stats();
 }
 function trafficReport() {
   const bus = flow.cars.find((c) => c.bus);
@@ -1451,6 +1505,7 @@ function frame(now) {
     if (dayTime >= 12) {
       dayTime -= 12;
       state.day++;
+      updateWeather();
       state.money = Math.max(0, state.money + income);
       const previousCount = Math.ceil(state.pop / 12);
       state.pop +=
@@ -1483,12 +1538,16 @@ function frame(now) {
     level.dark > 0.45 ? "night" : level.sunset > 0.45 ? "dusk" : "day";
   if (document.body.dataset.period !== period)
     document.body.dataset.period = period;
+  level.lights = Math.max(level.lights, weather.shade * 0.72);
+  effects(weather, state.lifeTime, !!map);
+  skyView?.(weather, level, eye, walking || !!riding, state.lifeTime, flow);
   drawTraffic?.(flow, level);
-  lighting?.update(level, eye, walking || !!riding);
-  drawPeople?.(people, level.dark, walking || !!riding, at);
+  lighting?.update(level, eye, walking || !!riding, weather.shade);
+  drawPeople?.(people, level.dark, walking || !!riding, at, weather.wet);
   avatarMaterial.color.setScalar(1 + 1.6 * level.dark);
   if (map) {
     drawMap(map, {
+      weather,
       people,
       level,
       at,
