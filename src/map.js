@@ -1,3 +1,4 @@
+import { festivals, showFireworks, sparks } from "./festival";
 import { signal } from "./traffic";
 import { services } from "./services";
 import { lineAt, trainPosition } from "./rail";
@@ -6,6 +7,7 @@ import { lineAt, trainPosition } from "./rail";
 export function drawMap(
   ctx,
   {
+    time,
     weather,
     people,
     lines,
@@ -134,6 +136,25 @@ export function drawMap(
   }
   if (startStation)
     rect(startStation[0] * 10 - 5, startStation[1] * 10 - 5, 10, 10, "#ffbf26");
+  const theme = "#" + festivals[weather.season][3].toString(16);
+  rect(20.5, 55, 19, 21, weather.snow ? "#ebf6ff" : "#c78950");
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const x = 30 + 6.5 * side,
+        z = 60 + i * 6;
+      if (weather.season === "summer" || i === 1) {
+        rect(x - 2, z - 2, 4, 4, theme);
+        for (let j = -1; j <= 1; j++) rect(x - 2, z + j, 4, 0.38, "white");
+      } else circle(x, z, 2.5, theme);
+      circle(
+        30 + side * 2.6,
+        z + Math.sin(time + i),
+        0.8,
+        i === 1 ? "#ffd02f" : "#339cbb",
+      );
+    }
+  }
+  if (weather.season === "winter") circle(30, 74, 2.5, "#0db18b");
   for (const { x } of spots) {
     rect(x - 6, 55, 12, 16, "#dca76d");
     objects.push([...project(x, 66), x < 0 ? 6 : x === 0 ? 7 : 8]);
@@ -257,6 +278,24 @@ export function drawMap(
         r * 1.85,
         ["#ffc42a", "#ef4664", "#23bbed"][p.id % 3],
       );
+  }
+  if (lights) {
+    for (const side of [-1, 1])
+      for (let i = 0; i < 12; i++) {
+        const [x, y] = project(30 + side * 4.3, 56 + i * 1.65);
+        circle(x, y, scale * 0.35, i % 2 ? theme : "#ffe17e");
+      }
+  }
+  if (showFireworks(weather.season, dark)) {
+    sparks(time, (x, y, z, color, r) => {
+      const [u, v] = project(30 + (x - 30) * 0.36, 72 + (z - 106) * 0.1);
+      circle(
+        u,
+        v - y * scale * 0.32,
+        Math.max(0.35, r * scale * 0.6),
+        "#" + color.toString(16),
+      );
+    });
   }
   if (!lights) return;
   for (const line of lines) {

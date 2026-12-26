@@ -63,6 +63,14 @@ export function pedestrians(scene) {
         );
       }
       box(0, 0.98 + bob, 0, 0.72, 0.83, 0.47, p.color);
+      if (p.yukata) {
+        const obi = p.id % 2 ? 0xffbb24 : 0xe42d52;
+        box(0, 0.58 + bob, 0, 0.76, 0.68, 0.54, p.color);
+        box(0, 0.94 + bob, 0, 0.8, 0.23, 0.58, obi);
+        box(0, 0.96 + bob, -0.34, 0.47, 0.31, 0.18, obi);
+        for (const side of [-1, 1])
+          box(side * 0.48, 0.98 + bob, 0, 0.29, 0.67, 0.46, p.color);
+      }
       box(0, 1.71 + bob, 0, 0.87, 0.78, 0.79, skin);
       box(0, 2.07 + bob, -0.045, 0.95, 0.27, 0.91, hair);
       box(0, 1.78 + bob, -0.35, 0.93, p.id % 3 === 1 ? 0.93 : 0.53, 0.29, hair);

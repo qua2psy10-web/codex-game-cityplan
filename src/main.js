@@ -1,3 +1,5 @@
+import { festivals, festivalView } from "./festival";
+import { soundscape } from "./audio";
 import { climate, calendar, seasons, skies, symbols } from "./climate";
 import { atmosphere, precipitation } from "./atmosphere";
 import { grass, landscape } from "./models";
@@ -41,6 +43,9 @@ import {
   Minus,
   RotateCw,
   Footprints,
+  PartyPopper,
+  VolumeX,
+  Volume2,
   MousePointer2,
 } from "lucide";
 import { box, tree, origin, finish, rand, road, building } from "./models";
@@ -176,6 +181,9 @@ createIcons({
     Minus,
     RotateCw,
     Footprints,
+    PartyPopper,
+    VolumeX,
+    Volume2,
     MousePointer2,
   },
 });
@@ -231,12 +239,96 @@ state.phase ??= 8;
 state.lifeTime ??= 0;
 state.season ??= "auto";
 state.weather ??= "auto";
+let tour = null;
 let weather = climate(state);
+const sound = soundscape();
+state.volume ??= 55;
+state.stamps ??= [];
+let enabled = false;
+const festivalScene = renderer ? festivalView(scene) : null;
+function endTour() {
+  if (!tour) return;
+  tour = null;
+  updateWeather();
+  switchMode(state.light);
+}
+function openFestival() {
+  show(
+    "<h2>港の四季</h2><p>桟橋の先まで歩いて、四季のスタンプを集めよう。　" +
+      state.stamps.length +
+      " / 4</p>" +
+      Object.entries(festivals)
+        .map(
+          ([key, [name, description, , color]]) =>
+            `<button class="outing" data-tour="${key}" style="--tint:#${color.toString(16)}"><span>${seasons[key]}</span><div>${name}<small>${description}</small></div>${state.stamps.includes(key) ? "✓" : "›"}</button>`,
+        )
+        .join("") +
+      '<p class="tourNote">選んだ季節と時間帯で散歩します。俯瞰に戻ると元の設定に戻ります。</p>',
+  );
+  document.querySelectorAll("[data-tour]").forEach(
+    (b) =>
+      (b.onclick = () => {
+        dialog.close();
+        if (riding) leaveTrain();
+        if (!walking) walk();
+        tour = b.dataset.tour;
+        updateWeather();
+        for (const button of document.querySelectorAll("#lighting button"))
+          button.setAttribute(
+            "aria-pressed",
+            String(button.dataset.mode === festivals[tour][2]),
+          );
+        avatar.position.set(30, 0, 61.7);
+        angle = Math.PI;
+        pitch = tour === "summer" ? -0.24 : -0.08;
+        avatar.rotation.y = angle;
+        if (!speed) setSpeed(1);
+        move(0);
+      }),
+  );
+}
+$("#festival").onclick = openFestival;
+function openSound() {
+  show(
+    `<h2>環境音</h2><p>海辺の波、雨と雷、小鳥、電車、花火の音が、場所や天気に合わせて変わります。</p><label>音量　<output>${state.volume}%</output><input id="volume" type="range" min="0" max="100" value="${state.volume}"></label><button id="toggleSound">${enabled ? "消音にする" : "音を出す"}</button><small>次にゲームを開いたときは消音で始まります。</small>`,
+  );
+  $("#volume").oninput = (e) => {
+    state.volume = +e.target.value;
+    $("output").textContent = state.volume + "%";
+    save();
+  };
+  $("#toggleSound").onclick = async () => {
+    if (!enabled) {
+      try {
+        await sound.start();
+      } catch {
+        $("#toggleSound").textContent = "音声を再生できませんでした";
+        return;
+      }
+      if (!state.volume) {
+        state.volume = 55;
+        save();
+      }
+    } else sound.mute();
+    enabled = !enabled;
+    $("#audio").setAttribute("aria-pressed", String(enabled));
+    dialog.close();
+  };
+}
+$("#audio").onclick = openSound;
 const skyView = renderer ? atmosphere(scene) : null;
 const effects = precipitation($("#weatherFX"));
 function updateWeather() {
   const previous = weather;
-  weather = climate(state);
+  weather = climate(
+    tour
+      ? {
+          day: state.day,
+          season: tour,
+          weather: tour === "winter" ? "snow" : "clear",
+        }
+      : state,
+  );
   landscape(weather);
   $("#climate").textContent =
     seasons[weather.season] +
@@ -271,7 +363,10 @@ function weatherMenu() {
   );
   $("#weatherDone").onclick = () => dialog.close();
 }
-$("#climate").onclick = weatherMenu;
+$("#climate").onclick = () => {
+  endTour();
+  weatherMenu();
+};
 updateWeather();
 let people = [];
 const drawPeople = renderer ? pedestrians(scene) : null;
@@ -285,6 +380,7 @@ function switchMode(mode) {
 switchMode(state.light);
 for (const button of document.querySelectorAll("#lighting button")) {
   button.onclick = () => {
+    endTour();
     switchMode(button.dataset.mode);
     save();
   };
@@ -335,6 +431,21 @@ function updateAwards() {
 function guide() {
   const spot = spots[destination],
     p = avatar.position;
+  if (Math.abs(p.x - 30) < 9.5 && p.z >= 55) {
+    const key = weather.season;
+    if (p.z >= 69 && !state.stamps.includes(key)) {
+      state.stamps.push(key);
+      save();
+      message(
+        seasons[key] + "のスタンプ獲得！　" + state.stamps.length + " / 4",
+      );
+    }
+    $("#guide span").textContent = state.stamps.includes(key)
+      ? "✓ " + festivals[key][0]
+      : "海側へ あと" + Math.ceil(69 - p.z) + " m";
+    $("#guide strong").textContent = "";
+    return;
+  }
   const dx = spot.x - p.x,
     dz = 60 - p.z;
   const distance = Math.hypot(dx, dz);
@@ -1013,6 +1124,7 @@ function previewService(x, z, t) {
   };
 }
 function build(x, z, confirmed = false) {
+  if (!tool && z >= 6 && z <= 8 && Math.abs(x - 3) <= 1) return openFestival();
   if (!tool && z >= 6 && z <= 7 && spots.some((s) => s.x === x * 10))
     return visit(spots.findIndex((s) => s.x === x * 10));
   if (!land(x, z)) return message("街の範囲外です");
@@ -1182,6 +1294,7 @@ avatar.visible = false;
 scene.add(avatar);
 function clear(x, z) {
   if (z >= 55) {
+    if (Math.abs(x - 30) < 4.1 && z <= 71.4) return true;
     const pier = spots.find((s) => Math.abs(s.x - x) < 5.3);
     if (!pier || z > 70.2) return false;
     if (pier.x === -30) return Math.hypot(x + 30, z - 66) > 3;
@@ -1220,6 +1333,7 @@ function walk() {
     avatar.rotation.y = angle;
     scene.fog = new T.Fog(0xc2eeff, 42, 144);
   } else {
+    endTour();
     focus.copy(avatar.position);
     scene.fog = null;
   }
@@ -1533,7 +1647,20 @@ function frame(now) {
     if (gl.clientWaitSync(pendingFrame, 0, 0) === gl.TIMEOUT_EXPIRED) return;
     gl.deleteSync(pendingFrame);
   }
-  const level = lightLevels(state);
+  const level = lightLevels(tour ? { light: festivals[tour][2] } : state);
+  const listener = riding
+    ? trainPosition(riding)
+    : walking
+      ? avatar.position
+      : focus;
+  sound.update(
+    listener,
+    weather,
+    level,
+    state,
+    enabled && !document.hidden && speed ? state.volume : 0,
+  );
+  festivalScene?.(weather, level, state.lifeTime);
   const period =
     level.dark > 0.45 ? "night" : level.sunset > 0.45 ? "dusk" : "day";
   if (document.body.dataset.period !== period)
@@ -1547,6 +1674,7 @@ function frame(now) {
   avatarMaterial.color.setScalar(1 + 1.6 * level.dark);
   if (map) {
     drawMap(map, {
+      time: state.lifeTime,
       weather,
       people,
       level,

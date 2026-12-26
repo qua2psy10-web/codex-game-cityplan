@@ -856,3 +856,109 @@ article:has(.forecast) p {
     touch-action: pan-y;
   }
 }
+#outings {
+  position: fixed;
+  top: calc(var(--m) + var(--s) + 114px);
+  left: var(--m);
+  display: flex;
+  gap: 6px;
+  font-size: 15px;
+}
+#outings button {
+  background: #fffffff7;
+  border-radius: 15px;
+  box-shadow: 0 3px 12px #15263533;
+  padding: 9px 12px;
+}
+#outings svg {
+  color: #e27044;
+  width: 19px;
+  height: 19px;
+}
+#audio svg {
+  color: #087d77;
+}
+#audio[aria-pressed="true"] svg:first-child,
+#audio:not([aria-pressed="true"]) svg:last-child {
+  display: none;
+}
+#outings #audio[aria-pressed="true"] {
+  background: #c6fff0;
+}
+article .outing {
+  display: flex;
+  text-align: left;
+  justify-content: start;
+  background: #f0f6f6;
+  color: #204351;
+  gap: 12px;
+  margin-top: 7px;
+  padding: 8px 12px;
+}
+.outing span {
+  display: grid;
+  place-items: center;
+  background: var(--tint);
+  border-radius: 13px;
+  color: #fff;
+  width: 39px;
+  height: 39px;
+  font-size: 19px;
+}
+.outing div {
+  flex: 1;
+}
+.outing small,
+#toggleSound + small {
+  display: block;
+  color: #527079;
+  font-size: 0.8em;
+}
+.tourNote {
+  font-size: 13px;
+  line-height: 1.55;
+  margin-bottom: 0;
+}
+dialog:has(.outing) {
+  max-height: 80dvh;
+  overflow: auto;
+}
+dialog:has(.outing),
+dialog:has(.outing) * {
+  touch-action: pan-y;
+}
+#volume {
+  padding: 0;
+  accent-color: #009d8d;
+}
+#toggleSound {
+  margin-bottom: 12px;
+}
+@media (max-width: 940px) {
+  #outings {
+    top: calc(var(--m) + 197px);
+    font-size: 13px;
+  }
+}
+@media (max-width: 580px) {
+  #outings {
+    top: 185px;
+  }
+  #outings button {
+    padding: 7px 10px;
+  }
+  article:has(.outing) {
+    font-size: 14px;
+  }
+}
+@media (max-height: 490px) {
+  #outings {
+    left: auto;
+    right: var(--m);
+    top: calc(var(--m) + var(--s) + 45px);
+    font-size: 12px;
+  }
+  #outings button {
+    padding: 5px 8px;
+  }
+}
