@@ -1,3 +1,12 @@
+import {
+  starterRoom,
+  cellPos,
+  routeTo,
+  canPlace,
+  chooseHouse,
+  furniture,
+} from "./home";
+import { roomView } from "./room";
 import { festivals, festivalView } from "./festival";
 import { soundscape } from "./audio";
 import { climate, calendar, seasons, skies, symbols } from "./climate";
@@ -43,6 +52,7 @@ import {
   Minus,
   RotateCw,
   Footprints,
+  House,
   PartyPopper,
   VolumeX,
   Volume2,
@@ -181,6 +191,7 @@ createIcons({
     Minus,
     RotateCw,
     Footprints,
+    House,
     PartyPopper,
     VolumeX,
     Volume2,
@@ -789,7 +800,7 @@ $("#rotate").onclick = () => {
   overhead();
 };
 canvas.onwheel = (e) => {
-  if (!walking && !riding) scale(Math.exp(-e.deltaY * 0.001));
+  if (!indoors && !walking && !riding) scale(Math.exp(-e.deltaY * 0.001));
 };
 function ground(e) {
   ray.setFromCamera(
@@ -1134,6 +1145,20 @@ function build(x, z, confirmed = false) {
   if (line && tool > 1 && tool !== 6)
     return message("高架下には道路を建設できます");
   const t = at(x, z);
+  if (!tool && t === 2) return houseMenu(x, z);
+  if (tool === 6 && owns(x, z)) {
+    if (!confirmed) {
+      show(
+        '<h2>自宅を撤去しますか？</h2>家具は次の家に引き継げます。<button class="danger" id="clearHome">撤去する</button>',
+      );
+      $("#clearHome").onclick = () => {
+        dialog.close();
+        build(x, z, true);
+      };
+      return;
+    }
+    delete state.house;
+  }
   if (!tool && t === 1) {
     const n = flow.nodes.get(x + "," + z);
     return show(
@@ -1180,6 +1205,13 @@ function build(x, z, confirmed = false) {
   save();
 }
 canvas.onpointerdown = (e) => {
+  if (indoors) {
+    if (!looking && !editing && !path.length) {
+      const hit = room.hit(e);
+      if (hit >= 0) path = routeTo(state.layout, cell, hit) || [];
+    }
+    return;
+  }
   canvas.setPointerCapture(e.pointerId);
   drag = {
     x: e.clientX,
@@ -1252,6 +1284,7 @@ canvas.onpointermove = (e) => {
   );
 };
 canvas.onpointerup = (e) => {
+  if (indoors) return;
   if (drag && !drag.moved && !walking && !riding) build(...tile(e));
   drag = null;
   marker.visible = false;
@@ -1292,6 +1325,200 @@ avatar.traverse((o) => {
 });
 avatar.visible = false;
 scene.add(avatar);
+let indoors = false,
+  looking = false,
+  editing = false,
+  room,
+  path = [],
+  cell = 10,
+  heading = Math.PI,
+  side = 0;
+const position = cellPos(10);
+state.layout ??= starterRoom();
+const owns = (x, z) => state.house?.x === x && state.house.z === z;
+function houseMenu(x, z) {
+  if (owns(x, z)) return enterRoom();
+  const moving = !!state.house;
+  show(
+    `<h2>${moving ? "引っ越し" : "マイホーム"}</h2>住宅（${x}, ${z}）を自宅にしますか？<p>${moving ? "家具を持って引っ越します。前の家は住宅として残ります。" : "住宅の指定も家具も無料です。空いている床を押すと、アバターがそこまで歩きます。"}</p><button id="claim">${moving ? "引っ越す" : "ここに住む"}</button><button id="pickHome" class="spot">地図から選ぶ</button>`,
+  );
+  $("#claim").onclick = () => {
+    state.house = { x, z };
+    save();
+    enterRoom();
+  };
+  $("#pickHome").onclick = () => {
+    dialog.close();
+    if (walking || riding) walk();
+    select(0);
+    message("好きな住宅を押してください");
+  };
+}
+$("#housePin").onclick = enterRoom;
+$("#myHome").onclick = () => {
+  if (state.house) return enterRoom();
+  const house = chooseHouse(state.tiles);
+  if (house) return houseMenu(...house);
+  show(
+    '<h2>マイホーム</h2>まずは住宅を建てましょう。<button id="makeHome">住宅を建てる</button>',
+  );
+  $("#makeHome").onclick = () => {
+    dialog.close();
+    if (walking || riding) walk();
+    select(2);
+  };
+};
+function enterRoom() {
+  dialog.close();
+  if (riding || walking) walk();
+  select(0);
+  keys = {};
+  drag = null;
+  focus.set(state.house.x * 10, 0, state.house.z * 10);
+  overhead();
+  room ??= roomView(renderer, avatar);
+  indoors = true;
+  side = 0;
+  document.body.classList.add("indoors");
+  resetPosition();
+  roomUI();
+}
+function resetPosition() {
+  cell = 10;
+  path = [];
+  heading = Math.PI;
+  Object.assign(position, cellPos(cell));
+}
+function leaveRoom(outside) {
+  indoors = editing = looking = false;
+  document.body.classList.remove("indoors", "looking", "editing");
+  $("#slots").replaceChildren();
+  keys = {};
+  if (outside) {
+    walk();
+    avatar.position.set(focus.x, 0, focus.z + 4.34);
+    angle = 0;
+    pitch = 0.24;
+    avatar.rotation.y = 0;
+    move(0);
+  }
+}
+function roomUI() {
+  document.body.classList.toggle("looking", looking);
+  document.body.classList.toggle("editing", editing);
+  $("#roomTitle").textContent = looking
+    ? ["南の窓", "西の窓", "北の窓", "東の窓"][side]
+    : editing
+      ? "家具を置く場所を選択"
+      : "マイホーム";
+  $("#decorate").textContent = editing ? "完了" : "模様替え";
+  $("#viewCity").textContent = looking ? "部屋に戻る" : "窓から見る";
+  $("#slots").replaceChildren();
+  if (editing)
+    state.layout.forEach((item, i) => {
+      if (i === 10) return;
+      const b = document.createElement("button");
+      b.dataset.cell = i;
+      b.textContent = item ? furniture[item] : "＋";
+      b.onclick = () => chooseItem(i);
+      $("#slots").append(b);
+    });
+}
+function chooseItem(i) {
+  const available = canPlace(state.layout, i);
+  show(
+    "<h2>家具を選ぶ</h2>" +
+      (available
+        ? ""
+        : "<p>ここは通り道です。奥の空きスペースから家具を置いてください。</p>") +
+      '<div id="catalog">' +
+      Object.entries(furniture)
+        .map(
+          ([id, name]) =>
+            `<button data-furnish="${id}" ${id !== "empty" && !available ? "disabled" : ""} aria-pressed="${state.layout[i] === id}">${name}</button>`,
+        )
+        .join("") +
+      "</div>",
+  );
+  document.querySelectorAll("[data-furnish]").forEach(
+    (b) =>
+      (b.onclick = () => {
+        state.layout[i] =
+          b.dataset.furnish === "empty" ? "" : b.dataset.furnish;
+        save();
+        dialog.close();
+        roomUI();
+      }),
+  );
+}
+$("#decorate").onclick = () => {
+  editing = !editing;
+  resetPosition();
+  roomUI();
+};
+$("#viewCity").onclick = () => {
+  looking = !looking;
+  roomUI();
+};
+$("#turnWindow").onclick = () => {
+  side = (side + 1) % 4;
+  roomUI();
+};
+$("#goOut").onclick = () => leaveRoom(true);
+$("#toCity").onclick = () => leaveRoom(false);
+function roomStep(dt) {
+  if (looking || editing) return;
+  if (!path.length) {
+    const dx =
+      Number(!!(keys.KeyD || keys.ArrowRight)) -
+      Number(!!(keys.KeyA || keys.ArrowLeft));
+    const dz =
+      Number(!!(keys.KeyS || keys.ArrowDown)) -
+      Number(!!(keys.KeyW || keys.ArrowUp));
+    const next = cell + (dx || 4 * dz);
+    if (
+      (dx || dz) &&
+      next >= 0 &&
+      next < 12 &&
+      Math.abs((cell % 4) - (next % 4)) <= 1 &&
+      !state.layout[next]
+    )
+      path.push(next);
+  }
+  if (!path.length) return;
+  const dest = cellPos(path[0]),
+    x = dest.x - position.x,
+    z = dest.z - position.z,
+    d = Math.hypot(x, z);
+  heading = Math.atan2(-x, -z);
+  if (d <= dt * 6) {
+    Object.assign(position, dest);
+    cell = path.shift();
+  } else {
+    position.x += (dt * 6 * x) / d;
+    position.z += (dt * 6 * z) / d;
+  }
+}
+function drawRoom(level) {
+  room.draw(state.layout, map, level, position, heading);
+  if (editing)
+    for (const b of $("#slots").children) {
+      const { x, z } = cellPos(Number(b.dataset.cell)),
+        [u, v] = room.point(x, z);
+      b.style.left = u + "px";
+      b.style.top = v + "px";
+    }
+}
+function windowView() {
+  const a = (side * Math.PI) / 2,
+    dx = -Math.sin(a),
+    dz = Math.cos(a);
+  eye.position.set(focus.x + dx * 3.92, 4.42, focus.z + dz * 3.92);
+  eye.lookAt(eye.position.x + dx, 4.3, eye.position.z + dz);
+  eye.fov = 78;
+  eye.updateProjectionMatrix();
+}
+
 function clear(x, z) {
   if (z >= 55) {
     if (Math.abs(x - 30) < 4.1 && z <= 71.4) return true;
@@ -1457,6 +1684,15 @@ $("#walk").onclick = walk;
 window.onkeydown = (e) => {
   if (dialog.open) return;
   keys[e.code] = true;
+  if (indoors) {
+    if (e.code === "Escape") {
+      if (editing || looking) {
+        editing = looking = false;
+        roomUI();
+      } else leaveRoom(false);
+    }
+    return;
+  }
   if (e.code === "KeyE" && nearby && walking && !e.repeat) chat(nearby);
   if (e.code === "Escape") walking || riding ? walk() : select(0);
 };
@@ -1640,7 +1876,8 @@ function frame(now) {
       walking ? avatar.position : null,
     );
     trains.step(state.lines, dt * speed);
-    if (riding) trainView();
+    if (indoors) roomStep(dt);
+    else if (riding) trainView();
     else move(dt);
   }
   if (software && pendingFrame) {
@@ -1658,7 +1895,9 @@ function frame(now) {
     weather,
     level,
     state,
-    enabled && !document.hidden && speed ? state.volume : 0,
+    enabled && !document.hidden && speed
+      ? state.volume * (indoors && !looking ? 0.32 : 1)
+      : 0,
   );
   festivalScene?.(weather, level, state.lifeTime);
   const period =
@@ -1666,13 +1905,22 @@ function frame(now) {
   if (document.body.dataset.period !== period)
     document.body.dataset.period = period;
   level.lights = Math.max(level.lights, weather.shade * 0.72);
+  if (looking) windowView();
   effects(weather, state.lifeTime, !!map);
-  skyView?.(weather, level, eye, walking || !!riding, state.lifeTime, flow);
+  skyView?.(
+    weather,
+    level,
+    eye,
+    walking || !!riding || looking,
+    state.lifeTime,
+    flow,
+  );
   drawTraffic?.(flow, level);
-  lighting?.update(level, eye, walking || !!riding, weather.shade);
+  lighting?.update(level, eye, walking || !!riding || looking, weather.shade);
   drawPeople?.(people, level.dark, walking || !!riding, at, weather.wet);
   avatarMaterial.color.setScalar(1 + 1.6 * level.dark);
-  if (map) {
+  if (indoors && !looking) drawRoom(level);
+  else if (map) {
     drawMap(map, {
       time: state.lifeTime,
       weather,
@@ -1683,15 +1931,29 @@ function frame(now) {
       lines: state.lines,
       startStation,
       focus: riding ? trainPosition(riding) : walking ? avatar.position : focus,
-      span: riding ? 66 : walking ? 48 : span,
-      yaw: walking ? angle : yaw,
+      span: looking ? 52 : riding ? 66 : walking ? 48 : span,
+      yaw: looking ? Math.PI - (side * Math.PI) / 2 : walking ? angle : yaw,
       avatar,
       flow,
       marker,
       walking,
       spots,
     });
-  } else renderer.render(scene, walking || riding ? eye : cam);
+  } else renderer.render(scene, walking || riding || looking ? eye : cam);
+  const pin = $("#housePin");
+  pin.hidden = true;
+  if (state.house && !walking && !riding && !indoors && !tool) {
+    const p = new V(
+      state.house.x * 10,
+      map ? 5.8 : 8.5,
+      state.house.z * 10,
+    ).project(cam);
+    if (Math.abs(p.x) < 0.97 && Math.abs(p.y) < 0.94) {
+      pin.hidden = false;
+      pin.style.left = (p.x + 1) * 50 + "%";
+      pin.style.top = (1 - p.y) * 50 + "%";
+    }
+  }
   document.getElementById("startup")?.remove();
 
   if (software) {

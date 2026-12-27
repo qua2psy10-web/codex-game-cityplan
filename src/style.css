@@ -962,3 +962,210 @@ dialog:has(.outing) * {
     padding: 5px 8px;
   }
 }
+#roomBar,
+#roomTitle,
+#panes,
+#turnWindow,
+.indoors
+  :is(
+    nav,
+    aside,
+    #outings,
+    #walk,
+    #hint,
+    #locals,
+    #goals,
+    #settings,
+    #town,
+    #stats,
+    #climate
+  ),
+.indoors:not(.looking) :is(#weatherFX, #lighting),
+.looking #decorate,
+.editing #viewCity {
+  display: none;
+}
+#outings #myHome svg {
+  color: #09856d;
+}
+.indoors header {
+  justify-content: flex-end;
+}
+.indoors #roomTitle,
+.indoors #roomBar {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: #fffefa;
+  box-shadow: 0 4px 18px #122a4230;
+  border-radius: 18px;
+}
+.indoors #roomTitle {
+  top: var(--m);
+  left: var(--m);
+  height: var(--s);
+  padding: 0 16px;
+  color: #176858;
+  font-size: clamp(13px, 1.6vw, 21px);
+}
+.indoors #roomBar {
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px;
+  white-space: nowrap;
+  font-size: clamp(12px, 1.65vw, 19px);
+}
+#roomBar button {
+  padding: 11px 0.77em;
+  border-radius: 13px;
+}
+#roomBar #decorate,
+#roomBar #turnWindow {
+  background: #008d7d;
+  color: white;
+}
+#roomBar #toCity {
+  background: #e3f3ef;
+  color: #086553;
+}
+.looking #turnWindow {
+  display: flex;
+}
+#slots button {
+  position: fixed;
+  background: #fffcf4ec;
+  color: #116458;
+  transform: translate(-50%, -50%);
+  border: 2px solid white;
+  border-radius: 14px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 4px;
+  font-size: clamp(10px, 1.45vw, 16px);
+  box-shadow: 0 3px 8px #20243144;
+}
+#slots button:active {
+  scale: 1;
+}
+#catalog {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+#catalog button {
+  margin: 0;
+  font-size: 15px;
+}
+#catalog button[aria-pressed="true"] {
+  background: #175a53;
+}
+#catalog button:disabled {
+  opacity: 0.35;
+}
+.looking #panes {
+  display: block;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 2vw #6b402c,
+    inset 0 0 0 2.4vw #d3965c,
+    inset 0 0 12vw #28192099;
+  background: linear-gradient(
+    90deg,
+    transparent 24%,
+    #663b25 24%,
+    #d8a16a 25%,
+    transparent 25%,
+    transparent 75%,
+    #663b25 75%,
+    #d8a16a 76%,
+    transparent 76%
+  );
+}
+.looking #panes:before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 23%;
+  height: 1.4vh;
+  background: linear-gradient(#653722, #c88b53);
+}
+.looking #panes:after {
+  content: "";
+  position: absolute;
+  inset: 88% 0 0;
+  background: linear-gradient(#dea26d 0 20%, #8b4d30 20% 25%, #653a2c 25%);
+}
+.looking :is(header, #lighting) {
+  z-index: 1;
+}
+.indoors #time {
+  display: flex;
+}
+@media (max-width: 940px) {
+  .indoors #time {
+    position: fixed;
+    top: var(--m);
+    right: var(--m);
+    left: auto;
+  }
+  .indoors #lighting {
+    top: 55px;
+  }
+  .indoors #roomTitle {
+    height: 38px;
+    padding: 0 8px;
+  }
+  .indoors #roomBar button {
+    padding: 10px 0.55em;
+  }
+}
+@media (max-width: 460px) {
+  .indoors #roomTitle {
+    top: 52px;
+  }
+  .looking #roomTitle {
+    max-width: 27vw;
+  }
+}
+@media (max-height: 500px) {
+  #outings {
+    left: var(--m);
+    right: auto;
+    top: calc(var(--m) + var(--s) + 108px);
+  }
+  .indoors #roomBar {
+    bottom: 4px;
+  }
+  .indoors #roomBar button {
+    padding: 6px;
+  }
+  #slots button {
+    min-height: 25px;
+    font-size: 11px;
+  }
+}
+#housePin {
+  position: fixed;
+  transform: translate(-50%, -85%);
+  background: #008b78;
+  color: white;
+  border-radius: 50%;
+  border: 2px solid white;
+  box-shadow: 0 2px 8px #24373d66;
+  width: 30px;
+  height: 30px;
+  padding: 4px;
+}
+#housePin[hidden] {
+  display: none;
+}
+#housePin svg {
+  color: white;
+  width: 17px;
+  height: 17px;
+}
